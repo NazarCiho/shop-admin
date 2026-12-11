@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TG Shop Admin Panel</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <!-- Екран входу -->
+  <div id="auth-screen" class="auth-wrapper">
+    <div class="auth-card">
+      <div class="logo-badge">⭐️ TG SHOP ADMIN</div>
+      <h1>Вхід у панель керування</h1>
+      <p class="muted">Авторизуйтесь через обліковий запис Supabase Auth</p>
+      <form id="login-form">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="admin@example.com" required />
+        <label>Пароль</label>
+        <input type="password" id="login-password" placeholder="••••••••" required />
+        <button type="submit" class="btn primary full">Увійти</button>
+      </form>
+      <div id="auth-error" class="error-msg"></div>
+    </div>
+  </div>
+
+  <!-- Основний інтерфейс -->
+  <div id="app-screen" class="app-layout hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span class="logo-badge">⭐️ ADMIN</span>
+        <span id="admin-email-label" class="muted small"></span>
+      </div>
+      <nav class="nav-menu">
+        <button class="nav-btn active" data-tab="dashboard">📊 Статистика</button>
+        <button class="nav-btn" data-tab="catalog">📦 Категорії та товари</button>
+        <button class="nav-btn" data-tab="ref-tree">🌳 Дерево рефералів</button>
+        <button class="nav-btn" data-tab="users">👥 Користувачі та адміни</button>
+        <button class="nav-btn" data-tab="purchases">💸 Історія покупок</button>
+      </nav>
+      <div class="sidebar-footer">
+        <button id="refresh-all-btn" class="btn secondary full">🔄 Оновити дані</button>
+        <button id="logout-btn" class="btn danger-outline full">Вийти</button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- TAB 1: Статистика -->
+      <section id="tab-dashboard" class="tab-section">
+        <div class="page-header">
+          <h2>📊 Статистика магазину</h2>
+        </div>
+        <div class="stats-grid" id="stats-cards"></div>
+      </section>
+
+      <!-- TAB 2: Категорії та товари -->
+      <section id="tab-catalog" class="tab-section hidden">
+        <div class="page-header">
+          <h2>📦 Категорії та порядок товарів</h2>
+          <div class="header-actions">
+            <button id="btn-new-cat" class="btn secondary">+ Категорія</button>
+            <button id="btn-new-item" class="btn primary">+ Новий товар</button>
+          </div>
+        </div>
+
+        <div class="catalog-layout">
+          <div class="card categories-box">
+            <h3>Категорії</h3>
+            <ul id="categories-list" class="cat-list"></ul>
+          </div>
+
+          <div class="card items-box">
+            <div class="items-header">
+              <h3 id="current-cat-title">Товари</h3>
+              <div class="cat-controls" id="cat-controls">
+                <button id="btn-rename-cat" class="btn small secondary">✏️ Назва</button>
+                <button id="btn-delete-cat" class="btn small danger-outline">🗑 Видалити</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th style="width: 110px;">Позиція</th>
+                    <th>Назва / Опис</th>
+                    <th style="width: 110px;">Ціна (⭐️)</th>
+                    <th style="width: 90px;">Медіа</th>
+                    <th style="width: 140px;">Дії</th>
+                  </tr>
+                </thead>
+                <tbody id="items-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Дерево рефералів -->
+      <section id="tab-ref-tree" class="tab-section hidden">
+        <div class="page-header">
+          <h2>🌳 Візуальне дерево рефералів</h2>
+        </div>
+        <div class="card">
+          <div class="ref-controls">
+            <input type="text" id="ref-search-input" placeholder="Введіть User ID або Ref-код (наприклад: 7310825684)..." />
+            <select id="ref-user-select"></select>
+            <button id="btn-build-tree" class="btn primary">Побудувати дерево</button>
+          </div>
+          <div id="ref-summary" class="ref-summary"></div>
+          <div id="ref-tree-container" class="tree-canvas"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: Користувачі та адміни -->
+      <section id="tab-users" class="tab-section hidden">
+        <div class="page-header">
+          <h2>👥 Користувачі та адміністратори</h2>
+        </div>
+
+        <div class="card mb-20">
+          <h3>🛡 Адміністратори бота</h3>
+          <div class="inline-form">
+            <input type="number" id="new-admin-id" placeholder="Telegram ID нового адміна" />
+            <button id="btn-add-admin" class="btn primary">Додати адміна</button>
+          </div>
+          <div id="admins-list" class="chips-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="items-header">
+            <h3>Усі користувачі бота</h3>
+            <input type="text" id="users-filter" class="search-sm" placeholder="Пошук за ID або кодом..." />
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>User ID</th>
+                  <th>Ref-код</th>
+                  <th>Запросив (ID)</th>
+                  <th>Free паки</th>
+                  <th>Кружки до</th>
+                  <th>Дії</th>
+                </tr>
+              </thead>
+              <tbody id="users-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: Покупки -->
+      <section id="tab-purchases" class="tab-section hidden">
+        <div class="page-header">
+          <h2>💸 Історія покупок</h2>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Дата</th>
+                  <th>User ID</th>
+                  <th>Товар</th>
+                  <th>Сума</th>
+                  <th>Статус</th>
+                </tr>
+              </thead>
+              <tbody id="purchases-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Модальне вікно товару -->
+  <div id="item-modal" class="modal hidden">
+    <div class="modal-card">
+      <h3 id="modal-title">Редагування товару</h3>
+      <form id="item-form">
+        <input type="hidden" id="edit-item-id" />
+        <label>Категорія</label>
+        <select id="edit-item-cat"></select>
+
+        <label>Назва товару</label>
+        <input type="text" id="edit-item-name" required />
+
+        <label>Ціна (⭐️)</label>
+        <input type="number" id="edit-item-price" min="1" required />
+
+        <label>Опис</label>
+        <textarea id="edit-item-desc" rows="3"></textarea>
+
+        <label>Порядковий номер у категорії (1 = перший)</label>
+        <input type="number" id="edit-item-pos" min="1" required />
+
+        <div class="modal-actions">
+          <button type="button" id="btn-close-modal" class="btn secondary">Скасувати</button>
+          <button type="submit" class="btn primary">💾 Зберегти</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>
