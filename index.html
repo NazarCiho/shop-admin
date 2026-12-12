@@ -112,7 +112,7 @@
         <div class="page-header">
           <div>
             <h2>📜 Общие логи бота</h2>
-            <p class="muted small">Ключевые события: регистрации, заявки со скриншотами, покупки и награды</p>
+            <p class="muted small">Ключевые события: регистрации, заявки со скриншотами, поддержка, покупки и награды</p>
           </div>
           <div class="header-actions">
             <label class="toggle-check">
@@ -128,6 +128,7 @@
               <button class="pill active" data-type="all">Все события</button>
               <button class="pill" data-type="register">🆕 Новые юзеры</button>
               <button class="pill" data-type="screenshots">📸 Скриншоты</button>
+              <button class="pill" data-type="support">💬 Поддержка</button>
               <button class="pill" data-type="purchase">💰 Покупки Stars</button>
               <button class="pill" data-type="free_purchase">🎁 Бесплатные</button>
               <button class="pill" data-type="admin_action">🛡 Решения админов</button>
@@ -144,7 +145,7 @@
         <div class="page-header">
           <div>
             <h2>👥 Пользователи бота</h2>
-            <p class="muted small">Нажмите на любую карточку, чтобы открыть полный профиль и историю действий</p>
+            <p class="muted small">Нажмите на любую карточку, чтобы открыть полный профиль, написать лично и посмотреть логи</p>
           </div>
           <div class="header-actions">
             <select id="users-sort">
@@ -271,15 +272,26 @@
 
   <!-- Модальное окно ПОЛНОГО ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ -->
   <div id="user-profile-modal" class="modal hidden">
+    <!-- Закреплённый крестик в правом верхнем углу экрана -->
+    <button type="button" id="btn-close-profile" class="fixed-close-btn" title="Закрыть профиль (Esc)">✕ Закрыть</button>
+
     <div class="modal-card profile-modal-card">
       <div class="profile-modal-top">
         <div class="profile-identity" id="profile-header-box"></div>
-        <button type="button" id="btn-close-profile" class="btn secondary small">✕ Закрыть</button>
       </div>
 
       <div id="profile-meta-bar" class="profile-meta-bar"></div>
       <div id="profile-stats-grid" class="profile-stats-grid"></div>
       <div id="profile-actions-bar" class="profile-actions-bar"></div>
+
+      <!-- Блок личного сообщения из веб-админки -->
+      <div id="profile-dm-box" class="dm-composer hidden">
+        <div class="small muted mb-14">Сообщение придёт пользователю в Telegram с заголовком <b>=== Сообщение от админа ===</b>:</div>
+        <div class="dm-composer-row">
+          <textarea id="profile-dm-input" rows="2" placeholder="Введите личное сообщение пользователю..."></textarea>
+          <button type="button" id="btn-send-profile-dm" class="btn primary">📤 Отправить</button>
+        </div>
+      </div>
 
       <div class="profile-logs-section">
         <div class="items-header">
