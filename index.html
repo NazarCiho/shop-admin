@@ -44,6 +44,10 @@
             <span>📜 Логи бота</span>
             <span id="logs-unread-badge" class="nav-badge hidden">0</span>
           </button>
+          <button class="nav-btn" data-tab="support">
+            <span>💬 Поддержка</span>
+            <span id="support-open-badge" class="nav-badge hidden">0</span>
+          </button>
           <button class="nav-btn" data-tab="users">
             <span>👥 Пользователи</span>
             <span id="users-count-badge" class="nav-count">0</span>
@@ -112,7 +116,7 @@
         <div class="page-header">
           <div>
             <h2>📜 Общие логи бота</h2>
-            <p class="muted small">Ключевые события: регистрации, заявки со скриншотами, поддержка, покупки и награды</p>
+            <p class="muted small">Ключевые события: регистрации, заявки со скриншотами, тикеты, покупки и награды</p>
           </div>
           <div class="header-actions">
             <label class="toggle-check">
@@ -140,12 +144,31 @@
         </div>
       </section>
 
-      <!-- TAB 3: Карточки пользователей -->
+      <!-- TAB 3: Поддержка (Тикеты) -->
+      <section id="tab-support" class="tab-section hidden">
+        <div class="page-header">
+          <div>
+            <h2>💬 Поддержка и обращения</h2>
+            <p class="muted small">Отвечайте пользователям прямо из админ-панели — бот доставит сообщение в Telegram</p>
+          </div>
+          <div class="header-actions">
+            <div class="filter-pills" id="support-filter-pills">
+              <button class="pill active" data-sfilter="all">Все обращения</button>
+              <button class="pill" data-sfilter="open">🔴 Открытые</button>
+              <button class="pill" data-sfilter="answered">✅ Отвеченные</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="support-tickets-list" class="tickets-list"></div>
+      </section>
+
+      <!-- TAB 4: Карточки пользователей -->
       <section id="tab-users" class="tab-section hidden">
         <div class="page-header">
           <div>
             <h2>👥 Пользователи бота</h2>
-            <p class="muted small">Нажмите на любую карточку, чтобы открыть полный профиль, написать лично и посмотреть логи</p>
+            <p class="muted small">Нажмите на любую карточку, чтобы открыть полный профиль, историю действий и личные сообщения</p>
           </div>
           <div class="header-actions">
             <select id="users-sort">
@@ -170,7 +193,7 @@
         <div id="users-cards-grid" class="users-grid"></div>
       </section>
 
-      <!-- TAB 4: Категории и товары -->
+      <!-- TAB 5: Категории и товары -->
       <section id="tab-catalog" class="tab-section hidden">
         <div class="page-header">
           <h2>📦 Категории и порядок товаров</h2>
@@ -212,7 +235,7 @@
         </div>
       </section>
 
-      <!-- TAB 5: Дерево рефералов -->
+      <!-- TAB 6: Дерево рефералов -->
       <section id="tab-ref-tree" class="tab-section hidden">
         <div class="page-header">
           <h2>🌳 Визуальное дерево рефералов</h2>
@@ -228,7 +251,7 @@
         </div>
       </section>
 
-      <!-- TAB 6: Покупки -->
+      <!-- TAB 7: Покупки -->
       <section id="tab-purchases" class="tab-section hidden">
         <div class="page-header">
           <h2>💸 История покупок</h2>
@@ -253,7 +276,7 @@
         </div>
       </section>
 
-      <!-- TAB 7: Администраторы -->
+      <!-- TAB 8: Администраторы -->
       <section id="tab-admins" class="tab-section hidden">
         <div class="page-header">
           <h2>🛡 Администраторы бота</h2>
@@ -272,9 +295,7 @@
 
   <!-- Модальное окно ПОЛНОГО ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ -->
   <div id="user-profile-modal" class="modal hidden">
-    <!-- Закреплённый крестик в правом верхнем углу экрана -->
-    <button type="button" id="btn-close-profile" class="fixed-close-btn" title="Закрыть профиль (Esc)">✕ Закрыть</button>
-
+    <button type="button" id="btn-close-profile" class="modal-fixed-close" title="Закрыть профиль (Esc)">✕</button>
     <div class="modal-card profile-modal-card">
       <div class="profile-modal-top">
         <div class="profile-identity" id="profile-header-box"></div>
@@ -283,15 +304,6 @@
       <div id="profile-meta-bar" class="profile-meta-bar"></div>
       <div id="profile-stats-grid" class="profile-stats-grid"></div>
       <div id="profile-actions-bar" class="profile-actions-bar"></div>
-
-      <!-- Блок личного сообщения из веб-админки -->
-      <div id="profile-dm-box" class="dm-composer hidden">
-        <div class="small muted mb-14">Сообщение придёт пользователю в Telegram с заголовком <b>=== Сообщение от админа ===</b>:</div>
-        <div class="dm-composer-row">
-          <textarea id="profile-dm-input" rows="2" placeholder="Введите личное сообщение пользователю..."></textarea>
-          <button type="button" id="btn-send-profile-dm" class="btn primary">📤 Отправить</button>
-        </div>
-      </div>
 
       <div class="profile-logs-section">
         <div class="items-header">
@@ -305,6 +317,25 @@
         </div>
         <div id="profile-logs-list" class="profile-logs-timeline"></div>
       </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно «Написать лично» -->
+  <div id="dm-modal" class="modal dm-modal-layer hidden">
+    <div class="modal-card">
+      <h3>✉️ Написать лично пользователю</h3>
+      <p id="dm-recipient-label" class="muted small mt-12"></p>
+      <p class="muted small" style="margin-top: 4px;">
+        Пользователь получит сообщение в Telegram с шапкой <code>=== Сообщение от админа ===</code>
+      </p>
+      <form id="dm-form">
+        <input type="hidden" id="dm-target-uid" />
+        <textarea id="dm-message-text" rows="5" placeholder="Например: Привет! Ты отправил не те скриншоты, нужно сделать скрин комментариев в TikTok..." required></textarea>
+        <div class="modal-actions">
+          <button type="button" id="btn-close-dm" class="btn secondary">Отмена</button>
+          <button type="submit" class="btn primary">📨 Отправить в Telegram</button>
+        </div>
+      </form>
     </div>
   </div>
 
