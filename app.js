@@ -10,6 +10,7 @@ let state = {
   purchases: [],
   admins: [],
   logs: [],
+  tickets: [],
   selectedCatKey: null,
   activeTab: "dashboard",
   liveEnabled: true,
@@ -19,6 +20,7 @@ let state = {
   logTypeFilter: "all",
   logShowAllSteps: false,
   logSearch: "",
+  supportFilter: "all",
   userSegment: "all",
   userSort: "last_active",
   userSearch: "",
@@ -32,7 +34,7 @@ function showToast(msg) {
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(window._toastTimer);
-  window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3000);
+  window._toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
 }
 
 // --- Форматирование пользователей и дат ---
@@ -102,6 +104,7 @@ function getEventBadge(type) {
   const map = {
     register: { text: "🆕 Регистрация", cls: "ok" },
     screenshots: { text: "📸 Скриншоты", cls: "purple" },
+    support: { text: "💬 Поддержка", cls: "blue" },
     purchase: { text: "💰 Покупка Stars", cls: "ok" },
     free_purchase: { text: "🎁 Бесплатный пак", cls: "warn" },
     admin_action: { text: "🛡 Решение админа", cls: "blue" },
@@ -177,6 +180,17 @@ function updateUnreadBadge() {
   }
 }
 
+function updateSupportBadge() {
+  const openCount = state.tickets.filter((t) => t.status === "open").length;
+  const el = document.getElementById("support-open-badge");
+  if (openCount > 0) {
+    el.textContent = openCount;
+    el.classList.remove("hidden");
+  } else {
+    el.classList.add("hidden");
+  }
+}
+
 document.getElementById("toggle-live-btn").addEventListener("click", () => {
   state.liveEnabled = !state.liveEnabled;
   const btn = document.getElementById("toggle-live-btn");
@@ -190,6 +204,9 @@ function startLivePolling() {
   clearInterval(window._liveInterval);
   window._liveInterval = setInterval(async () => {
     if (!state.liveEnabled) return;
+    // Не сбрасываем фокус, если админ прямо сейчас печатает ответ в тикете
+    const activeEl = document.activeElement;
+    if (activeEl && activeEl.classList.contains("ticket-reply-input")) return;
     await loadAllData(false);
   }, 8000);
 }
@@ -201,13 +218,14 @@ document.getElementById("refresh-all-btn").addEventListener("click", async () =>
 
 // --- Load All Data ---
 async function loadAllData(isInitial = false) {
-  const [catsRes, itemsRes, usersRes, purchRes, admRes, logsRes] = await Promise.all([
+  const [catsRes, itemsRes, usersRes, purchRes, admRes, logsRes, ticketsRes] = await Promise.all([
     sb.from("categories").select("*").order("sort_order", { ascending: true }),
     sb.from("items").select("*").order("sort_order", { ascending: true }),
     sb.from("users").select("*").order("created_at", { ascending: false }),
     sb.from("purchases").select("*").order("id", { ascending: false }),
     sb.from("admins").select("*").order("created_at", { ascending: true }),
     sb.from("bot_logs").select("*").order("id", { ascending: false }).limit(500),
+    sb.from("support_tickets").select("*").order("id", { ascending: false }).limit(200),
   ]);
 
   const newLogs = logsRes.data || [];
@@ -232,8 +250,10 @@ async function loadAllData(isInitial = false) {
   state.purchases = purchRes.data || [];
   state.admins = admRes.data || [];
   state.logs = newLogs;
+  state.tickets = ticketsRes.data || [];
 
   document.getElementById("users-count-badge").textContent = state.users.length;
+  updateSupportBadge();
 
   if (!state.selectedCatKey && state.categories.length > 0) {
     state.selectedCatKey = state.categories[0].cat_key;
@@ -241,6 +261,7 @@ async function loadAllData(isInitial = false) {
 
   renderDashboard();
   renderGlobalLogs();
+  renderSupportTickets();
   renderUserCards();
   renderCatalog();
   populateRefSelect();
@@ -264,6 +285,7 @@ function renderDashboard() {
   const activeKruzhki = state.users.filter((u) => (u.kruzhki_until || 0) > now).length;
   const active24h = state.users.filter((u) => now - (u.last_active_at || u.created_at || 0) <= 86400).length;
   const convRate = state.users.length ? ((uniqueBuyers / state.users.length) * 100).toFixed(1) : "0";
+  const openTickets = state.tickets.filter((t) => t.status === "open").length;
 
   const cards = [
     { label: "Всего пользователей", val: state.users.length, sub: `Активных за 24ч: ${active24h}` },
@@ -271,7 +293,7 @@ function renderDashboard() {
     { label: "Заработано Stars", val: `${totalStars} ⭐️`, sub: `Возвратов: ${refundedStars} ⭐️` },
     { label: "Оплаченных заказов", val: paidOrders.length, sub: `Средний чек: ${paidOrders.length ? Math.round(totalStars / paidOrders.length) : 0} ⭐️` },
     { label: "Выдано бесплатных паков", val: freeOrders.length, sub: "По рефералам и скриншотам" },
-    { label: "Активных подписок Кружки", val: activeKruzhki, sub: "Доступ на 30 дней" },
+    { label: "Открытых тикетов", val: openTickets, sub: `Подписок Кружки: ${activeKruzhki}` },
   ];
 
   document.getElementById("stats-cards").innerHTML = cards
@@ -448,14 +470,16 @@ function renderGlobalLogs() {
     .map((l) => {
       const u = userMap[Number(l.user_id)];
       const uLabel = getDisplayName(u, l.user_id);
+      const hasDup = (l.details || "").includes("Дубликатов:");
       return `
-        <div class="log-card">
+        <div class="log-card ${hasDup ? "dup-alert" : ""}">
           <div class="log-left">
             <div style="cursor:pointer" onclick="openUserProfile(${l.user_id})">${renderAvatarHtml(u)}</div>
             <div class="log-body">
               <div class="log-title">${escapeHtml(l.title)}</div>
               <div class="log-meta">
                 ${getEventBadge(l.event_type)}
+                ${hasDup ? `<span class="badge ref">🚨 Внимание Дубликат!</span>` : ""}
                 <a class="user-link" onclick="openUserProfile(${l.user_id})">${escapeHtml(uLabel)}</a>
                 ${l.details ? `<span>• ${escapeHtml(l.details)}</span>` : ""}
               </div>
@@ -470,7 +494,121 @@ function renderGlobalLogs() {
     .join("");
 }
 
-// --- 3. Карточки пользователей ---
+// --- 3. Поддержка (Тикеты) ---
+document.querySelectorAll("#support-filter-pills .pill").forEach((pill) => {
+  pill.addEventListener("click", () => {
+    document.querySelectorAll("#support-filter-pills .pill").forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    state.supportFilter = pill.dataset.sfilter;
+    renderSupportTickets();
+  });
+});
+
+function renderSupportTickets() {
+  const userMap = getUserMap();
+  const container = document.getElementById("support-tickets-list");
+
+  let list = [...state.tickets];
+  if (state.supportFilter !== "all") {
+    list = list.filter((t) => t.status === state.supportFilter);
+  }
+  // Открытые тикеты всегда выше
+  list.sort((a, b) => {
+    if (a.status === "open" && b.status !== "open") return -1;
+    if (a.status !== "open" && b.status === "open") return 1;
+    return b.id - a.id;
+  });
+
+  if (list.length === 0) {
+    container.innerHTML = "<div class='card'><p class='muted' style='text-align:center;'>Обращений в поддержку пока нет.</p></div>";
+    return;
+  }
+
+  container.innerHTML = list
+    .map((t) => {
+      const u = userMap[Number(t.user_id)];
+      const isOpen = t.status === "open";
+      const statusBadge = isOpen
+        ? `<span class="badge ref">🔴 Ожидает ответа</span>`
+        : `<span class="badge ok">✅ Отвечено</span>`;
+
+      return `
+        <div class="ticket-card ${isOpen ? "open" : "answered"}">
+          <div class="ticket-top">
+            <div class="ticket-user" onclick="openUserProfile(${t.user_id})">
+              ${renderAvatarHtml(u)}
+              <div>
+                <div class="user-link">${escapeHtml(getDisplayName(u, t.user_id))}</div>
+                <div class="muted small">Тикет #${t.id} • ${formatDateTime(t.created_at)} (${formatRelativeTime(t.created_at)})</div>
+              </div>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center;">
+              ${statusBadge}
+              <button class="btn small secondary" onclick="openDmModal(${t.user_id})">✉️ Написать лично</button>
+            </div>
+          </div>
+
+          <div class="ticket-question">${escapeHtml(t.question_text)}</div>
+
+          ${
+            t.reply_text
+              ? `<div class="ticket-reply-box">
+                  <div class="muted small" style="margin-bottom:4px;">✅ Ответ поддержки (${formatDateTime(t.replied_at)}):</div>
+                  ${escapeHtml(t.reply_text)}
+                </div>`
+              : ""
+          }
+
+          ${
+            isOpen
+              ? `<div class="ticket-reply-form">
+                  <textarea id="ticket-reply-input-${t.id}" class="ticket-reply-input" rows="2" placeholder="Напишите ответ пользователю..."></textarea>
+                  <button class="btn primary" onclick="sendTicketReply(${t.id}, ${t.user_id})">📨 Ответить</button>
+                </div>`
+              : ""
+          }
+        </div>`;
+    })
+    .join("");
+}
+
+window.sendTicketReply = async (ticketId, userId) => {
+  const inputEl = document.getElementById(`ticket-reply-input-${ticketId}`);
+  const replyText = (inputEl?.value || "").trim();
+  if (!replyText) {
+    showToast("❌ Введите текст ответа");
+    return;
+  }
+  const now = Math.floor(Date.now() / 1000);
+
+  await sb
+    .from("support_tickets")
+    .update({ status: "answered", reply_text: replyText, replied_by: 0, replied_at: now })
+    .eq("id", ticketId);
+
+  await sb.from("bot_outbox").insert({
+    user_id: userId,
+    message_text: replyText,
+    kind: "ticket_reply",
+    ticket_id: ticketId,
+    status: "pending",
+    created_at: now,
+  });
+
+  await sb.from("bot_logs").insert({
+    user_id: userId,
+    event_type: "support",
+    is_major: 1,
+    title: `Ответ на тикет #${ticketId} (ID ${userId}) через веб-панель`,
+    details: replyText.slice(0, 120),
+    created_at: now,
+  });
+
+  await loadAllData(false);
+  showToast(`✅ Ответ на тикет #${ticketId} отправлен в Telegram`);
+};
+
+// --- 4. Карточки пользователей ---
 document.querySelectorAll("#users-segment-pills .pill").forEach((pill) => {
   pill.addEventListener("click", () => {
     document.querySelectorAll("#users-segment-pills .pill").forEach((p) => p.classList.remove("active"));
@@ -493,7 +631,6 @@ document.getElementById("users-filter").addEventListener("input", (e) => {
 function renderUserCards() {
   const now = Math.floor(Date.now() / 1000);
 
-  // Подсчёт покупок и рефералов по каждому юзеру
   const statsByUid = {};
   state.users.forEach((u) => {
     statsByUid[u.user_id] = { paidCount: 0, spentStars: 0, freeCount: 0, refsCount: 0 };
@@ -594,6 +731,11 @@ function renderUserCards() {
 }
 
 // --- Полный профиль пользователя (Modal) ---
+function closeUserProfile() {
+  state.openedProfileUserId = null;
+  document.getElementById("user-profile-modal").classList.add("hidden");
+}
+
 window.openUserProfile = (userId) => {
   state.openedProfileUserId = Number(userId);
   state.profileLogFilter = "all";
@@ -604,9 +746,23 @@ window.openUserProfile = (userId) => {
   document.getElementById("user-profile-modal").classList.remove("hidden");
 };
 
-document.getElementById("btn-close-profile").addEventListener("click", () => {
-  state.openedProfileUserId = null;
-  document.getElementById("user-profile-modal").classList.add("hidden");
+document.getElementById("btn-close-profile").addEventListener("click", closeUserProfile);
+
+// Закрытие по клику на тёмный фон
+document.getElementById("user-profile-modal").addEventListener("click", (e) => {
+  if (e.target.id === "user-profile-modal") closeUserProfile();
+});
+
+// Закрытие по Esc
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  if (!document.getElementById("dm-modal").classList.contains("hidden")) {
+    document.getElementById("dm-modal").classList.add("hidden");
+  } else if (!document.getElementById("item-modal").classList.contains("hidden")) {
+    document.getElementById("item-modal").classList.add("hidden");
+  } else if (!document.getElementById("user-profile-modal").classList.contains("hidden")) {
+    closeUserProfile();
+  }
 });
 
 document.querySelectorAll("#profile-log-filter .pill").forEach((pill) => {
@@ -628,6 +784,13 @@ function renderUserProfileModal(userId) {
   const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || "Без имени";
   const isAdm = state.admins.some((a) => Number(a.user_id) === Number(userId));
 
+  // Проверка лимита 24ч на Free пак
+  const cooldownRem = Math.max(0, 86400 - (now - (u.last_free_request_at || 0)));
+  const cooldownText =
+    cooldownRem > 0
+      ? `<span class="badge warn">⏳ Лимит Free: ещё ${Math.floor(cooldownRem / 3600)}ч ${Math.floor((cooldownRem % 3600) / 60)}м</span>`
+      : `<span class="badge ok">✅ Free заявка доступна</span>`;
+
   // Header
   document.getElementById("profile-header-box").innerHTML = `
     ${renderAvatarHtml(u, "lg")}
@@ -636,6 +799,7 @@ function renderUserProfileModal(userId) {
         <h2 style="font-size:20px;">${escapeHtml(fullName)}</h2>
         <span class="badge ${act.cls}">${act.label}</span>
         ${isAdm ? `<span class="badge purple">🛡 Админ</span>` : ""}
+        ${cooldownText}
       </div>
       <div class="muted" style="margin-top:4px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         ${u.username ? `<a href="https://t.me/${u.username}" target="_blank" class="user-link">@${escapeHtml(u.username)}</a>` : `<span>Без username</span>`}
@@ -678,9 +842,11 @@ function renderUserProfileModal(userId) {
 
   // Quick Actions
   document.getElementById("profile-actions-bar").innerHTML = `
-    <button class="btn small primary" onclick="grantFreePack(${u.user_id})">🎁 Выдать +1 Free пак</button>
+    <button class="btn small primary" onclick="openDmModal(${u.user_id})">✉️ Написать лично</button>
+    <button class="btn small secondary" onclick="grantFreePack(${u.user_id})">🎁 Выдать +1 Free пак</button>
     <button class="btn small secondary" onclick="grantKruzhkiDays(${u.user_id}, 30)">⭕️ +30 дн. Кружки</button>
-    <button class="btn small secondary" onclick="jumpToTreeFromProfile(${u.user_id})">🌳 Открыть в дереве рефералов</button>
+    ${cooldownRem > 0 ? `<button class="btn small secondary" onclick="resetFreeCooldown(${u.user_id})">🔄 Сбросить лимит 24ч</button>` : ""}
+    <button class="btn small secondary" onclick="jumpToTreeFromProfile(${u.user_id})">🌳 В дереве рефералов</button>
     ${
       isAdm
         ? `<button class="btn small danger-outline" onclick="removeAdmin(${u.user_id})">🛡 Снять админку</button>`
@@ -700,7 +866,7 @@ function renderUserProfileModal(userId) {
 
   const timelineEl = document.getElementById("profile-logs-list");
   if (uLogs.length === 0) {
-    timelineEl.innerHTML = "<p class='muted small' style='padding:12px;'>Записей действий пока нет (появятся после следующих кликов пользователя в боте).</p>";
+    timelineEl.innerHTML = "<p class='muted small' style='padding:12px;'>Записей действий пока нет.</p>";
     return;
   }
 
@@ -720,9 +886,63 @@ function renderUserProfileModal(userId) {
     .join("");
 }
 
+// --- Личное сообщение пользователю (DM Modal) ---
+window.openDmModal = (userId) => {
+  const userMap = getUserMap();
+  const u = userMap[Number(userId)];
+  document.getElementById("dm-target-uid").value = userId;
+  document.getElementById("dm-recipient-label").textContent = `Получатель: ${getDisplayName(u, userId)} (ID ${userId})`;
+  document.getElementById("dm-message-text").value = "";
+  document.getElementById("dm-modal").classList.remove("hidden");
+  document.getElementById("dm-message-text").focus();
+};
+
+document.getElementById("btn-close-dm").addEventListener("click", () => {
+  document.getElementById("dm-modal").classList.add("hidden");
+});
+
+document.getElementById("dm-modal").addEventListener("click", (e) => {
+  if (e.target.id === "dm-modal") document.getElementById("dm-modal").classList.add("hidden");
+});
+
+document.getElementById("dm-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const uid = Number(document.getElementById("dm-target-uid").value);
+  const text = document.getElementById("dm-message-text").value.trim();
+  if (!uid || !text) return;
+
+  const now = Math.floor(Date.now() / 1000);
+  await sb.from("bot_outbox").insert({
+    user_id: uid,
+    message_text: text,
+    kind: "dm",
+    status: "pending",
+    created_at: now,
+  });
+
+  await sb.from("bot_logs").insert({
+    user_id: uid,
+    event_type: "admin_action",
+    is_major: 1,
+    title: `Личное сообщение пользователю ID ${uid} из веб-панели`,
+    details: text.slice(0, 120),
+    created_at: now,
+  });
+
+  document.getElementById("dm-modal").classList.add("hidden");
+  await loadAllData(false);
+  showToast(`📨 Сообщение отправлено в Telegram (ID ${uid})`);
+});
+
 window.copyText = (txt) => {
   navigator.clipboard.writeText(String(txt));
   showToast(`📋 Скопировано: ${txt}`);
+};
+
+window.resetFreeCooldown = async (uid) => {
+  await sb.from("users").update({ last_free_request_at: 0 }).eq("user_id", uid);
+  await loadAllData(false);
+  showToast(`🔄 Лимит 24ч на Free пак сброшен для ${uid}`);
 };
 
 window.grantFreePack = async (uid) => {
@@ -765,13 +985,12 @@ window.makeUserAdmin = async (uid) => {
 };
 
 window.jumpToTreeFromProfile = (uid) => {
-  state.openedProfileUserId = null;
-  document.getElementById("user-profile-modal").classList.add("hidden");
+  closeUserProfile();
   document.querySelector('[data-tab="ref-tree"]').click();
   focusTreeUser(uid);
 };
 
-// --- 4. Catalog & Ordering ---
+// --- 5. Catalog & Ordering ---
 function renderCatalog() {
   const catList = document.getElementById("categories-list");
   catList.innerHTML = state.categories
@@ -995,7 +1214,7 @@ window.deleteItem = async (itemId) => {
   showToast("🗑 Товар удалён");
 };
 
-// --- 5. Визуальное дерево рефералов ---
+// --- 6. Визуальное дерево рефералов ---
 function populateRefSelect() {
   const select = document.getElementById("ref-user-select");
   const curVal = select.value;
@@ -1149,7 +1368,7 @@ function renderReferralTree(rootUserId) {
   `;
 }
 
-// --- 6. История покупок ---
+// --- 7. История покупок ---
 document.getElementById("purchases-search").addEventListener("input", () => renderPurchases());
 
 function renderPurchases() {
@@ -1193,7 +1412,7 @@ function renderPurchases() {
     .join("");
 }
 
-// --- 7. Администраторы ---
+// --- 8. Администраторы ---
 function renderAdminsTab() {
   const userMap = getUserMap();
   document.getElementById("admins-list").innerHTML =
