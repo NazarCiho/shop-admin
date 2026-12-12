@@ -3,6 +3,16 @@ const SUPABASE_ANON_KEY = "sb_publishable_Svt8_atWtx3EHxI5gLOrfw_mZyhhMyA";
 
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+// Векторные SVG-иконки для KPI карточек
+const KPI_ICONS = {
+  users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
+  buyers: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`,
+  stars: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+  orders: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>`,
+  gift: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>`,
+  support: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
+};
+
 let state = {
   categories: [],
   items: [],
@@ -16,7 +26,6 @@ let state = {
   liveEnabled: true,
   lastSeenLogId: null,
   unreadLogs: 0,
-  // Фильтры
   logTypeFilter: "all",
   logShowAllSteps: false,
   logSearch: "",
@@ -95,26 +104,26 @@ function formatRelativeTime(ts) {
 function getActivityStatus(u) {
   const last = u.last_active_at || u.created_at || 0;
   const diff = Math.floor(Date.now() / 1000) - last;
-  if (diff <= 86400) return { label: "🟢 Активен", cls: "ok", code: "active24" };
-  if (diff <= 86400 * 7) return { label: "🟡 Недавно", cls: "warn", code: "recent" };
-  return { label: "🔴 Забил (>7д)", cls: "ref", code: "sleeping" };
+  if (diff <= 86400) return { label: "Активен", cls: "ok", code: "active24" };
+  if (diff <= 86400 * 7) return { label: "Недавно", cls: "gold", code: "recent" };
+  return { label: "Спит >7д", cls: "ref", code: "sleeping" };
 }
 
 function getEventBadge(type) {
   const map = {
-    register: { text: "🆕 Регистрация", cls: "ok" },
-    screenshots: { text: "📸 Скриншоты", cls: "purple" },
-    support: { text: "💬 Поддержка", cls: "blue" },
-    purchase: { text: "💰 Покупка Stars", cls: "ok" },
-    free_purchase: { text: "🎁 Бесплатный пак", cls: "warn" },
-    admin_action: { text: "🛡 Решение админа", cls: "blue" },
-    view_cat: { text: "📁 Категория", cls: "" },
-    view_item: { text: "🎬 Просмотр товара", cls: "" },
-    buy_click: { text: "💳 Клик оплаты", cls: "warn" },
-    kruzhki: { text: "⭕️ Кружки", cls: "purple" },
-    nav: { text: "🧭 Навигация", cls: "" },
+    register: { text: "Регистрация", cls: "ok" },
+    screenshots: { text: "Скриншоты", cls: "purple" },
+    support: { text: "Поддержка", cls: "blue" },
+    purchase: { text: "Покупка ★", cls: "gold" },
+    free_purchase: { text: "Бесплатный пак", cls: "ok" },
+    admin_action: { text: "Админ", cls: "blue" },
+    view_cat: { text: "Категория", cls: "neutral" },
+    view_item: { text: "Просмотр", cls: "neutral" },
+    buy_click: { text: "Клик оплаты", cls: "gold" },
+    kruzhki: { text: "Кружки", cls: "purple" },
+    nav: { text: "Навигация", cls: "neutral" },
   };
-  const info = map[type] || { text: type, cls: "" };
+  const info = map[type] || { text: type, cls: "neutral" };
   return `<span class="badge ${info.cls}">${info.text}</span>`;
 }
 
@@ -195,16 +204,15 @@ document.getElementById("toggle-live-btn").addEventListener("click", () => {
   state.liveEnabled = !state.liveEnabled;
   const btn = document.getElementById("toggle-live-btn");
   const pill = document.getElementById("live-indicator");
-  btn.textContent = `📡 Live-режим: ${state.liveEnabled ? "ВКЛ" : "ВЫКЛ"}`;
+  btn.textContent = `Live-режим: ${state.liveEnabled ? "ВКЛ" : "ВЫКЛ"}`;
   pill.classList.toggle("active", state.liveEnabled);
-  pill.textContent = state.liveEnabled ? "● LIVE" : "○ PAUSE";
+  pill.innerHTML = `<span class="live-dot"></span> ${state.liveEnabled ? "LIVE" : "PAUSE"}`;
 });
 
 function startLivePolling() {
   clearInterval(window._liveInterval);
   window._liveInterval = setInterval(async () => {
     if (!state.liveEnabled) return;
-    // Не сбрасываем фокус, если админ прямо сейчас печатает ответ в тикете
     const activeEl = document.activeElement;
     if (activeEl && activeEl.classList.contains("ticket-reply-input")) return;
     await loadAllData(false);
@@ -213,7 +221,7 @@ function startLivePolling() {
 
 document.getElementById("refresh-all-btn").addEventListener("click", async () => {
   await loadAllData(false);
-  showToast("✅ Данные синхронизированы с Supabase");
+  showToast("Данные синхронизированы с Supabase");
 });
 
 // --- Load All Data ---
@@ -239,7 +247,7 @@ async function loadAllData(isInitial = false) {
       if (freshCount > 0 && state.activeTab !== "logs") {
         state.unreadLogs += freshCount;
         updateUnreadBadge();
-        showToast(`🔔 Новых событий в боте: +${freshCount}`);
+        showToast(`Новых событий в боте: +${freshCount}`);
       }
     }
   }
@@ -274,6 +282,74 @@ async function loadAllData(isInitial = false) {
 }
 
 // --- 1. Dashboard & Analytics ---
+function buildSplineSvg(days) {
+  const width = 560;
+  const height = 205;
+  const padL = 18;
+  const padR = 18;
+  const padT = 28;
+  const padB = 30;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const maxVal = Math.max(10, ...days.map((d) => d.stars));
+
+  const pts = days.map((d, i) => {
+    const x = padL + (plotW / Math.max(1, days.length - 1)) * i;
+    const y = padT + plotH - (d.stars / maxVal) * plotH;
+    return { x, y, ...d };
+  });
+
+  // Плавная кривая Безье
+  let linePath = `M ${pts[0].x} ${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    linePath += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
+  }
+
+  const baselineY = padT + plotH;
+  const areaPath = `${linePath} L ${pts[pts.length - 1].x} ${baselineY} L ${pts[0].x} ${baselineY} Z`;
+
+  const gridLines = [0, 0.33, 0.66, 1]
+    .map((ratio) => {
+      const y = padT + plotH * ratio;
+      return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" class="chart-grid-line" />`;
+    })
+    .join("");
+
+  const pointsHtml = pts
+    .map(
+      (p) => `
+      <g>
+        ${
+          p.stars > 0
+            ? `<text x="${p.x}" y="${p.y - 12}" text-anchor="middle" class="chart-val-text">${p.stars}★</text>`
+            : ""
+        }
+        <circle cx="${p.x}" cy="${p.y}" r="4.5" fill="#111319" stroke="#f59e0b" stroke-width="2.5" class="chart-dot">
+          <title>${p.label}: ${p.stars} ★</title>
+        </circle>
+        <text x="${p.x}" y="${height - 6}" text-anchor="middle" class="chart-axis-text">${p.label}</text>
+      </g>`
+    )
+    .join("");
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" class="spline-svg" preserveAspectRatio="none">
+      <defs>
+        <linearGradient id="revGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#f59e0b" stop-opacity="0.0" />
+        </linearGradient>
+      </defs>
+      ${gridLines}
+      <path d="${areaPath}" fill="url(#revGrad)" />
+      <path d="${linePath}" fill="none" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round" />
+      ${pointsHtml}
+    </svg>`;
+}
+
 function renderDashboard() {
   const now = Math.floor(Date.now() / 1000);
   const paidOrders = state.purchases.filter((p) => p.is_free === 0 && p.refunded === 0);
@@ -288,19 +364,22 @@ function renderDashboard() {
   const openTickets = state.tickets.filter((t) => t.status === "open").length;
 
   const cards = [
-    { label: "Всего пользователей", val: state.users.length, sub: `Активных за 24ч: ${active24h}` },
-    { label: "Уникальных покупателей", val: uniqueBuyers, sub: `Конверсия в покупку: ${convRate}%` },
-    { label: "Заработано Stars", val: `${totalStars} ⭐️`, sub: `Возвратов: ${refundedStars} ⭐️` },
-    { label: "Оплаченных заказов", val: paidOrders.length, sub: `Средний чек: ${paidOrders.length ? Math.round(totalStars / paidOrders.length) : 0} ⭐️` },
-    { label: "Выдано бесплатных паков", val: freeOrders.length, sub: "По рефералам и скриншотам" },
-    { label: "Открытых тикетов", val: openTickets, sub: `Подписок Кружки: ${activeKruzhki}` },
+    { label: "Заработано Stars", val: `${totalStars} ★`, sub: `Возвратов: ${refundedStars} ★`, accent: "gold", icon: KPI_ICONS.stars },
+    { label: "Всего пользователей", val: state.users.length, sub: `Активных за 24ч: ${active24h}`, accent: "sky", icon: KPI_ICONS.users },
+    { label: "Покупатели", val: uniqueBuyers, sub: `Конверсия: ${convRate}%`, accent: "emerald", icon: KPI_ICONS.buyers },
+    { label: "Оплаченных заказов", val: paidOrders.length, sub: `Ср. чек: ${paidOrders.length ? Math.round(totalStars / paidOrders.length) : 0} ★`, accent: "emerald", icon: KPI_ICONS.orders },
+    { label: "Бесплатные паки", val: freeOrders.length, sub: `Подписок Кружки: ${activeKruzhki}`, accent: "violet", icon: KPI_ICONS.gift },
+    { label: "Открытых тикетов", val: openTickets, sub: openTickets > 0 ? "Требуют ответа" : "Очередь пуста", accent: "coral", icon: KPI_ICONS.support },
   ];
 
   document.getElementById("stats-cards").innerHTML = cards
     .map(
       (c) => `
-      <div class="stat-card">
-        <div class="stat-label">${c.label}</div>
+      <div class="stat-card accent-${c.accent}">
+        <div class="stat-top">
+          <span class="stat-label">${c.label}</span>
+          <span class="stat-icon ${c.accent}">${c.icon}</span>
+        </div>
         <div class="stat-value">${c.val}</div>
         <div class="stat-sub">${c.sub}</div>
       </div>`
@@ -323,20 +402,9 @@ function renderDashboard() {
       stars: sumStars,
     });
   }
-  const maxStars = Math.max(10, ...days.map((d) => d.stars));
   const total7d = days.reduce((acc, d) => acc + d.stars, 0);
-  document.getElementById("chart-7d-total").textContent = `${total7d} ⭐️ за 7 дн.`;
-  document.getElementById("revenue-chart").innerHTML = days
-    .map((d) => {
-      const pct = Math.max(5, Math.round((d.stars / maxStars) * 100));
-      return `
-        <div class="bar-col">
-          <div class="bar-val">${d.stars > 0 ? d.stars : ""}</div>
-          <div class="bar-fill" style="height: ${pct}%" title="${d.label}: ${d.stars} ⭐️"></div>
-          <div class="bar-label">${d.label}</div>
-        </div>`;
-    })
-    .join("");
+  document.getElementById("chart-7d-total").textContent = `${total7d} ★ за 7 дн.`;
+  document.getElementById("revenue-chart").innerHTML = buildSplineSvg(days);
 
   // Воронка конверсии
   const totalUsersCount = state.users.length;
@@ -348,10 +416,10 @@ function renderDashboard() {
   ).size;
 
   const funnelSteps = [
-    { name: "1. Запустили бота (/start)", count: totalUsersCount },
-    { name: "2. Смотрели категории / товары", count: Math.max(openedCatUsers, uniqueBuyers) },
-    { name: "3. Нажали «Купить»", count: Math.max(clickedBuyUsers, uniqueBuyers) },
-    { name: "4. Оплатили заказ (Stars)", count: uniqueBuyers },
+    { name: "Запустили бота (/start)", count: totalUsersCount, color: "linear-gradient(90deg, #38bdf8, #818cf8)" },
+    { name: "Смотрели каталог", count: Math.max(openedCatUsers, uniqueBuyers), color: "linear-gradient(90deg, #818cf8, #a78bfa)" },
+    { name: "Нажали «Купить»", count: Math.max(clickedBuyUsers, uniqueBuyers), color: "linear-gradient(90deg, #f59e0b, #fb7185)" },
+    { name: "Оплатили заказ", count: uniqueBuyers, color: "linear-gradient(90deg, #22c55e, #34d399)" },
   ];
   const baseFunnel = Math.max(1, totalUsersCount);
   document.getElementById("funnel-box").innerHTML = funnelSteps
@@ -360,10 +428,10 @@ function renderDashboard() {
       return `
         <div class="funnel-row">
           <div class="funnel-top">
-            <span>${s.name}</span>
-            <span>${s.count} чел. (${pct}%)</span>
+            <span class="funnel-name">${s.name}</span>
+            <span class="funnel-nums">${s.count} чел. · ${pct}%</span>
           </div>
-          <div class="funnel-track"><div class="funnel-bar" style="width: ${pct}%"></div></div>
+          <div class="funnel-track"><div class="funnel-bar" style="width: ${pct}%; background: ${s.color};"></div></div>
         </div>`;
     })
     .join("");
@@ -378,17 +446,25 @@ function renderDashboard() {
   const topItems = Object.entries(itemSales)
     .sort((a, b) => b[1].stars - a[1].stars)
     .slice(0, 5);
+  const maxItemStars = topItems.length ? Math.max(1, topItems[0][1].stars) : 1;
 
   document.getElementById("top-items-list").innerHTML =
     topItems.length > 0
       ? topItems
-          .map(
-            ([name, st], i) => `
-          <div class="rank-item">
-            <span><strong>#${i + 1}</strong> ${escapeHtml(name)}</span>
-            <span class="badge ok">${st.count} прод. • ${st.stars} ⭐️</span>
-          </div>`
-          )
+          .map(([name, st], i) => {
+            const widthPct = Math.round((st.stars / maxItemStars) * 100);
+            return `
+            <div class="rank-item">
+              <div class="rank-fill" style="width:${widthPct}%"></div>
+              <div class="rank-left">
+                <span class="rank-pos top-${i + 1}">${i + 1}</span>
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(name)}</span>
+              </div>
+              <div class="rank-right">
+                <span class="badge gold">${st.count} шт. · ${st.stars} ★</span>
+              </div>
+            </div>`;
+          })
           .join("")
       : "<p class='muted small'>Пока нет оплаченных заказов</p>";
 
@@ -401,16 +477,24 @@ function renderDashboard() {
   const topRefs = Object.entries(refCounts)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5);
+  const maxRef = topRefs.length ? Math.max(1, topRefs[0][1]) : 1;
 
   document.getElementById("top-referrers-list").innerHTML =
     topRefs.length > 0
       ? topRefs
           .map(([uid, cnt], i) => {
             const u = userMap[Number(uid)];
+            const widthPct = Math.round((cnt / maxRef) * 100);
             return `
             <div class="rank-item" style="cursor:pointer" onclick="openUserProfile(${uid})">
-              <span><strong>#${i + 1}</strong> ${escapeHtml(getDisplayName(u, uid))}</span>
-              <span class="badge blue">👥 ${cnt} реф.</span>
+              <div class="rank-fill" style="width:${widthPct}%; background: linear-gradient(90deg, rgba(56,189,248,0.1), transparent);"></div>
+              <div class="rank-left">
+                <span class="rank-pos top-${i + 1}">${i + 1}</span>
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(getDisplayName(u, uid))}</span>
+              </div>
+              <div class="rank-right">
+                <span class="badge blue">${cnt} реф.</span>
+              </div>
             </div>`;
           })
           .join("")
@@ -461,7 +545,7 @@ function renderGlobalLogs() {
   }
 
   if (list.length === 0) {
-    feedEl.innerHTML = "<p class='muted' style='padding: 20px; text-align:center;'>Логов по выбранному фильтру пока нет.</p>";
+    feedEl.innerHTML = "<p class='muted' style='padding: 24px; text-align:center;'>Логов по выбранному фильтру пока нет.</p>";
     return;
   }
 
@@ -479,15 +563,15 @@ function renderGlobalLogs() {
               <div class="log-title">${escapeHtml(l.title)}</div>
               <div class="log-meta">
                 ${getEventBadge(l.event_type)}
-                ${hasDup ? `<span class="badge ref">🚨 Внимание Дубликат!</span>` : ""}
+                ${hasDup ? `<span class="badge ref">Дубликат!</span>` : ""}
                 <a class="user-link" onclick="openUserProfile(${l.user_id})">${escapeHtml(uLabel)}</a>
-                ${l.details ? `<span>• ${escapeHtml(l.details)}</span>` : ""}
+                ${l.details ? `<span>· ${escapeHtml(l.details)}</span>` : ""}
               </div>
             </div>
           </div>
-          <div class="muted small" style="white-space:nowrap; text-align:right;">
+          <div class="muted small mono" style="white-space:nowrap; text-align:right;">
             <div>${formatRelativeTime(l.created_at)}</div>
-            <div style="font-size:11px;">${formatDateTime(l.created_at)}</div>
+            <div style="font-size:11px; opacity:0.7;">${formatDateTime(l.created_at)}</div>
           </div>
         </div>`;
     })
@@ -512,7 +596,6 @@ function renderSupportTickets() {
   if (state.supportFilter !== "all") {
     list = list.filter((t) => t.status === state.supportFilter);
   }
-  // Открытые тикеты всегда выше
   list.sort((a, b) => {
     if (a.status === "open" && b.status !== "open") return -1;
     if (a.status !== "open" && b.status === "open") return 1;
@@ -529,8 +612,8 @@ function renderSupportTickets() {
       const u = userMap[Number(t.user_id)];
       const isOpen = t.status === "open";
       const statusBadge = isOpen
-        ? `<span class="badge ref">🔴 Ожидает ответа</span>`
-        : `<span class="badge ok">✅ Отвечено</span>`;
+        ? `<span class="badge ref"><span class="status-dot"></span> Ожидает ответа</span>`
+        : `<span class="badge ok"><span class="status-dot"></span> Отвечено</span>`;
 
       return `
         <div class="ticket-card ${isOpen ? "open" : "answered"}">
@@ -539,12 +622,12 @@ function renderSupportTickets() {
               ${renderAvatarHtml(u)}
               <div>
                 <div class="user-link">${escapeHtml(getDisplayName(u, t.user_id))}</div>
-                <div class="muted small">Тикет #${t.id} • ${formatDateTime(t.created_at)} (${formatRelativeTime(t.created_at)})</div>
+                <div class="muted small mono">Тикет #${t.id} · ${formatDateTime(t.created_at)} (${formatRelativeTime(t.created_at)})</div>
               </div>
             </div>
             <div style="display:flex; gap:8px; align-items:center;">
               ${statusBadge}
-              <button class="btn small secondary" onclick="openDmModal(${t.user_id})">✉️ Написать лично</button>
+              <button class="btn small secondary" onclick="openDmModal(${t.user_id})">Написать лично</button>
             </div>
           </div>
 
@@ -553,7 +636,7 @@ function renderSupportTickets() {
           ${
             t.reply_text
               ? `<div class="ticket-reply-box">
-                  <div class="muted small" style="margin-bottom:4px;">✅ Ответ поддержки (${formatDateTime(t.replied_at)}):</div>
+                  <div class="muted small mono" style="margin-bottom:4px;">Ответ поддержки · ${formatDateTime(t.replied_at)}</div>
                   ${escapeHtml(t.reply_text)}
                 </div>`
               : ""
@@ -563,7 +646,7 @@ function renderSupportTickets() {
             isOpen
               ? `<div class="ticket-reply-form">
                   <textarea id="ticket-reply-input-${t.id}" class="ticket-reply-input" rows="2" placeholder="Напишите ответ пользователю..."></textarea>
-                  <button class="btn primary" onclick="sendTicketReply(${t.id}, ${t.user_id})">📨 Ответить</button>
+                  <button class="btn primary" onclick="sendTicketReply(${t.id}, ${t.user_id})">Отправить ответ</button>
                 </div>`
               : ""
           }
@@ -576,7 +659,7 @@ window.sendTicketReply = async (ticketId, userId) => {
   const inputEl = document.getElementById(`ticket-reply-input-${ticketId}`);
   const replyText = (inputEl?.value || "").trim();
   if (!replyText) {
-    showToast("❌ Введите текст ответа");
+    showToast("Введите текст ответа");
     return;
   }
   const now = Math.floor(Date.now() / 1000);
@@ -605,7 +688,7 @@ window.sendTicketReply = async (ticketId, userId) => {
   });
 
   await loadAllData(false);
-  showToast(`✅ Ответ на тикет #${ticketId} отправлен в Telegram`);
+  showToast(`Ответ на тикет #${ticketId} отправлен в Telegram`);
 };
 
 // --- 4. Карточки пользователей ---
@@ -689,7 +772,7 @@ function renderUserCards() {
       const st = statsByUid[u.user_id];
       const act = getActivityStatus(u);
       const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || "Без имени";
-      const nickLine = u.username ? `@${escapeHtml(u.username)} • ID ${u.user_id}` : `ID ${u.user_id}`;
+      const nickLine = u.username ? `@${escapeHtml(u.username)} · ${u.user_id}` : `ID ${u.user_id}`;
 
       return `
         <div class="user-card" onclick="openUserProfile(${u.user_id})">
@@ -699,7 +782,7 @@ function renderUserCards() {
               <div class="user-card-name">${escapeHtml(fullName)}</div>
               <div class="user-card-sub">${nickLine}</div>
             </div>
-            <span class="badge ${act.cls}">${act.label}</span>
+            <span class="badge ${act.cls}"><span class="status-dot"></span> ${act.label}</span>
           </div>
 
           <div class="user-card-metrics">
@@ -708,12 +791,12 @@ function renderUserCards() {
               <div class="uc-metric-lbl">Покупок</div>
             </div>
             <div>
-              <div class="uc-metric-val">${st.spentStars} ⭐️</div>
-              <div class="uc-metric-lbl">Потрачено</div>
+              <div class="uc-metric-val" style="color:var(--gold);">${st.spentStars}★</div>
+              <div class="uc-metric-lbl">Траты</div>
             </div>
             <div>
               <div class="uc-metric-val">${st.refsCount}</div>
-              <div class="uc-metric-lbl">Рефералов</div>
+              <div class="uc-metric-lbl">Рефералы</div>
             </div>
             <div>
               <div class="uc-metric-val">${u.free_packs || 0}</div>
@@ -721,7 +804,7 @@ function renderUserCards() {
             </div>
           </div>
 
-          <div class="user-card-footer">
+          <div class="user-card-footer mono">
             <span>Вход: ${new Date((u.created_at || 0) * 1000).toLocaleDateString("ru-RU")}</span>
             <span>Был: ${formatRelativeTime(u.last_active_at || u.created_at)}</span>
           </div>
@@ -748,12 +831,10 @@ window.openUserProfile = (userId) => {
 
 document.getElementById("btn-close-profile").addEventListener("click", closeUserProfile);
 
-// Закрытие по клику на тёмный фон
 document.getElementById("user-profile-modal").addEventListener("click", (e) => {
   if (e.target.id === "user-profile-modal") closeUserProfile();
 });
 
-// Закрытие по Esc
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (!document.getElementById("dm-modal").classList.contains("hidden")) {
@@ -784,45 +865,41 @@ function renderUserProfileModal(userId) {
   const fullName = [u.first_name, u.last_name].filter(Boolean).join(" ").trim() || "Без имени";
   const isAdm = state.admins.some((a) => Number(a.user_id) === Number(userId));
 
-  // Проверка лимита 24ч на Free пак
   const cooldownRem = Math.max(0, 86400 - (now - (u.last_free_request_at || 0)));
   const cooldownText =
     cooldownRem > 0
-      ? `<span class="badge warn">⏳ Лимит Free: ещё ${Math.floor(cooldownRem / 3600)}ч ${Math.floor((cooldownRem % 3600) / 60)}м</span>`
-      : `<span class="badge ok">✅ Free заявка доступна</span>`;
+      ? `<span class="badge gold">Лимит Free: ${Math.floor(cooldownRem / 3600)}ч ${Math.floor((cooldownRem % 3600) / 60)}м</span>`
+      : `<span class="badge ok">Free заявка открыта</span>`;
 
-  // Header
   document.getElementById("profile-header-box").innerHTML = `
     ${renderAvatarHtml(u, "lg")}
     <div>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <h2 style="font-size:20px;">${escapeHtml(fullName)}</h2>
-        <span class="badge ${act.cls}">${act.label}</span>
-        ${isAdm ? `<span class="badge purple">🛡 Админ</span>` : ""}
+        <h2 style="font-size:20px; letter-spacing:-0.02em;">${escapeHtml(fullName)}</h2>
+        <span class="badge ${act.cls}"><span class="status-dot"></span> ${act.label}</span>
+        ${isAdm ? `<span class="badge purple">Админ</span>` : ""}
         ${cooldownText}
       </div>
-      <div class="muted" style="margin-top:4px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+      <div class="muted small" style="margin-top:6px; display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
         ${u.username ? `<a href="https://t.me/${u.username}" target="_blank" class="user-link">@${escapeHtml(u.username)}</a>` : `<span>Без username</span>`}
-        <span>• ID: <code>${u.user_id}</code></span>
-        <button class="btn small secondary" onclick="copyText('${u.user_id}')">📋 Копировать ID</button>
+        <span>· ID <code>${u.user_id}</code></span>
+        <button class="btn small secondary" onclick="copyText('${u.user_id}')">Копировать ID</button>
       </div>
     </div>
   `;
 
-  // Meta bar
   const referrer = u.referred_by ? userMap[Number(u.referred_by)] : null;
   const refParentHtml = u.referred_by
     ? `<a class="user-link" onclick="openUserProfile(${u.referred_by})">${escapeHtml(getDisplayName(referrer, u.referred_by))}</a>`
     : "Прямой переход";
 
   document.getElementById("profile-meta-bar").innerHTML = `
-    <div>📅 <strong>Первый заход:</strong> ${formatDateTime(u.created_at)}</div>
-    <div>⏱ <strong>Последнее действие:</strong> ${formatDateTime(u.last_active_at || u.created_at)} (${formatRelativeTime(u.last_active_at || u.created_at)})</div>
-    <div>🔗 <strong>Пригласил:</strong> ${refParentHtml}</div>
-    <div>🎟 <strong>Реф-код:</strong> <code>${u.ref_code || "—"}</code></div>
+    <div><strong>Первый вход:</strong> <span class="mono">${formatDateTime(u.created_at)}</span></div>
+    <div><strong>Активность:</strong> <span class="mono">${formatDateTime(u.last_active_at || u.created_at)}</span> (${formatRelativeTime(u.last_active_at || u.created_at)})</div>
+    <div><strong>Пригласил:</strong> ${refParentHtml}</div>
+    <div><strong>Реф-код:</strong> <code>${u.ref_code || "—"}</code></div>
   `;
 
-  // Stats
   const userPurchases = state.purchases.filter((p) => Number(p.user_id) === Number(userId));
   const paidOrders = userPurchases.filter((p) => p.is_free === 0 && p.refunded === 0);
   const freeOrders = userPurchases.filter((p) => p.is_free === 1);
@@ -833,28 +910,26 @@ function renderUserProfileModal(userId) {
 
   document.getElementById("profile-stats-grid").innerHTML = `
     <div class="p-stat-box"><div class="p-stat-val">${paidOrders.length}</div><div class="p-stat-lbl">Платных покупок</div></div>
-    <div class="p-stat-box"><div class="p-stat-val">${spentStars} ⭐️</div><div class="p-stat-lbl">Потрачено Stars</div></div>
+    <div class="p-stat-box"><div class="p-stat-val" style="color:var(--gold);">${spentStars} ★</div><div class="p-stat-lbl">Потрачено Stars</div></div>
     <div class="p-stat-box"><div class="p-stat-val">${freeOrders.length}</div><div class="p-stat-lbl">Забрано Free</div></div>
-    <div class="p-stat-box"><div class="p-stat-val">${u.free_packs || 0}</div><div class="p-stat-lbl">Баланс Free-паков</div></div>
+    <div class="p-stat-box"><div class="p-stat-val">${u.free_packs || 0}</div><div class="p-stat-lbl">Баланс Free</div></div>
     <div class="p-stat-box"><div class="p-stat-val">${invitedCount}</div><div class="p-stat-lbl">Рефералов</div></div>
-    <div class="p-stat-box"><div class="p-stat-val">${kruzhkiLabel}</div><div class="p-stat-lbl">Подписка Кружки</div></div>
+    <div class="p-stat-box"><div class="p-stat-val" style="font-size:14px;">${kruzhkiLabel}</div><div class="p-stat-lbl">Кружки</div></div>
   `;
 
-  // Quick Actions
   document.getElementById("profile-actions-bar").innerHTML = `
-    <button class="btn small primary" onclick="openDmModal(${u.user_id})">✉️ Написать лично</button>
-    <button class="btn small secondary" onclick="grantFreePack(${u.user_id})">🎁 Выдать +1 Free пак</button>
-    <button class="btn small secondary" onclick="grantKruzhkiDays(${u.user_id}, 30)">⭕️ +30 дн. Кружки</button>
-    ${cooldownRem > 0 ? `<button class="btn small secondary" onclick="resetFreeCooldown(${u.user_id})">🔄 Сбросить лимит 24ч</button>` : ""}
-    <button class="btn small secondary" onclick="jumpToTreeFromProfile(${u.user_id})">🌳 В дереве рефералов</button>
+    <button class="btn small primary" onclick="openDmModal(${u.user_id})">Написать лично</button>
+    <button class="btn small secondary" onclick="grantFreePack(${u.user_id})">+1 Free пак</button>
+    <button class="btn small secondary" onclick="grantKruzhkiDays(${u.user_id}, 30)">+30 дн. Кружки</button>
+    ${cooldownRem > 0 ? `<button class="btn small secondary" onclick="resetFreeCooldown(${u.user_id})">Сбросить лимит 24ч</button>` : ""}
+    <button class="btn small secondary" onclick="jumpToTreeFromProfile(${u.user_id})">В дереве рефералов</button>
     ${
       isAdm
-        ? `<button class="btn small danger-outline" onclick="removeAdmin(${u.user_id})">🛡 Снять админку</button>`
-        : `<button class="btn small secondary" onclick="makeUserAdmin(${u.user_id})">🛡 Назначить админом</button>`
+        ? `<button class="btn small danger-outline" onclick="removeAdmin(${u.user_id})">Снять админку</button>`
+        : `<button class="btn small secondary" onclick="makeUserAdmin(${u.user_id})">Назначить админом</button>`
     }
   `;
 
-  // Personal Logs Timeline
   let uLogs = state.logs.filter((l) => Number(l.user_id) === Number(userId));
   if (state.profileLogFilter === "major") {
     uLogs = uLogs.filter((l) => l.is_major === 1);
@@ -877,10 +952,10 @@ function renderUserProfileModal(userId) {
         <div class="timeline-item ${cls}">
           <div>
             ${getEventBadge(l.event_type)}
-            <span style="margin-left:6px;">${escapeHtml(l.title)}</span>
+            <span style="margin-left:7px;">${escapeHtml(l.title)}</span>
             ${l.details ? `<span class="muted small"> — ${escapeHtml(l.details)}</span>` : ""}
           </div>
-          <span class="muted small" style="white-space:nowrap;">${formatDateTime(l.created_at)}</span>
+          <span class="muted small mono" style="white-space:nowrap;">${formatDateTime(l.created_at)}</span>
         </div>`;
     })
     .join("");
@@ -931,18 +1006,18 @@ document.getElementById("dm-form").addEventListener("submit", async (e) => {
 
   document.getElementById("dm-modal").classList.add("hidden");
   await loadAllData(false);
-  showToast(`📨 Сообщение отправлено в Telegram (ID ${uid})`);
+  showToast(`Сообщение отправлено в Telegram (ID ${uid})`);
 });
 
 window.copyText = (txt) => {
   navigator.clipboard.writeText(String(txt));
-  showToast(`📋 Скопировано: ${txt}`);
+  showToast(`Скопировано: ${txt}`);
 };
 
 window.resetFreeCooldown = async (uid) => {
   await sb.from("users").update({ last_free_request_at: 0 }).eq("user_id", uid);
   await loadAllData(false);
-  showToast(`🔄 Лимит 24ч на Free пак сброшен для ${uid}`);
+  showToast(`Лимит 24ч на Free пак сброшен для ${uid}`);
 };
 
 window.grantFreePack = async (uid) => {
@@ -958,7 +1033,7 @@ window.grantFreePack = async (uid) => {
     created_at: Math.floor(Date.now() / 1000),
   });
   await loadAllData(false);
-  showToast(`🎁 Начислен +1 пак для ${uid}`);
+  showToast(`Начислен +1 пак для ${uid}`);
 };
 
 window.grantKruzhkiDays = async (uid, days) => {
@@ -975,13 +1050,13 @@ window.grantKruzhkiDays = async (uid, days) => {
     created_at: now,
   });
   await loadAllData(false);
-  showToast(`⭕️ Подписка продлена на ${days} дней`);
+  showToast(`Подписка продлена на ${days} дней`);
 };
 
 window.makeUserAdmin = async (uid) => {
   await sb.from("admins").upsert({ user_id: uid, added_by: 0, created_at: Math.floor(Date.now() / 1000) });
   await loadAllData(false);
-  showToast(`🛡 Пользователь ${uid} назначен админом`);
+  showToast(`Пользователь ${uid} назначен админом`);
 };
 
 window.jumpToTreeFromProfile = (uid) => {
@@ -999,8 +1074,8 @@ function renderCatalog() {
       const active = c.cat_key === state.selectedCatKey ? "active" : "";
       return `
         <li class="cat-item ${active}" onclick="selectCategory('${c.cat_key}')">
-          <span>📁 ${escapeHtml(c.title)}</span>
-          <span class="muted">${count}</span>
+          <span>${escapeHtml(c.title)}</span>
+          <span class="nav-count">${count}</span>
         </li>`;
     })
     .join("");
@@ -1014,7 +1089,7 @@ function renderCatalog() {
     return;
   }
 
-  document.getElementById("current-cat-title").textContent = `📁 ${currentCat.title}`;
+  document.getElementById("current-cat-title").textContent = currentCat.title;
   const catItems = state.items
     .filter((i) => i.cat_key === currentCat.cat_key)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
@@ -1027,8 +1102,8 @@ function renderCatalog() {
       } catch {}
       const mediaBadge =
         filesCount > 0
-          ? `<span class="badge ok">🎬 ${filesCount} шт.</span>`
-          : `<span class="badge warn">⚠️ Нет</span>`;
+          ? `<span class="badge ok">${filesCount} файлов</span>`
+          : `<span class="badge gold">Нет медиа</span>`;
 
       return `
         <tr>
@@ -1043,11 +1118,13 @@ function renderCatalog() {
             <strong>${escapeHtml(it.name)}</strong>
             <div class="muted small">${escapeHtml(it.desc || "")}</div>
           </td>
-          <td><strong>${it.price} ⭐️</strong></td>
+          <td class="mono"><strong style="color:var(--gold);">${it.price} ★</strong></td>
           <td>${mediaBadge}</td>
           <td>
-            <button class="btn small secondary" onclick="openEditItemModal('${it.id}')">✏️ Изменить</button>
-            <button class="btn small danger-outline" onclick="deleteItem('${it.id}')">🗑</button>
+            <div style="display:flex; gap:6px;">
+              <button class="btn small secondary" onclick="openEditItemModal('${it.id}')">Изменить</button>
+              <button class="btn small danger-outline" onclick="deleteItem('${it.id}')">Удалить</button>
+            </div>
           </td>
         </tr>`;
     })
@@ -1077,7 +1154,7 @@ window.shiftItem = async (itemId, delta) => {
     catItems.map((it, idx) => sb.from("items").update({ sort_order: idx }).eq("id", it.id))
   );
   await loadAllData(false);
-  showToast(`✅ Позиция изменена на #${newIdx + 1}`);
+  showToast(`Позиция изменена на #${newIdx + 1}`);
 };
 
 async function reorderCategoryItems(catKey, targetItemId, desiredPos1Based) {
@@ -1096,7 +1173,6 @@ async function reorderCategoryItems(catKey, targetItemId, desiredPos1Based) {
   );
 }
 
-// Категории CRUD
 document.getElementById("btn-new-cat").addEventListener("click", async () => {
   const title = prompt("Введите название новой категории:");
   if (!title || !title.trim()) return;
@@ -1105,7 +1181,7 @@ document.getElementById("btn-new-cat").addEventListener("click", async () => {
   await sb.from("categories").insert({ cat_key: catKey, title: title.trim(), sort_order: nextOrder });
   state.selectedCatKey = catKey;
   await loadAllData(false);
-  showToast("✅ Категория создана");
+  showToast("Категория создана");
 });
 
 document.getElementById("btn-rename-cat").addEventListener("click", async () => {
@@ -1115,7 +1191,7 @@ document.getElementById("btn-rename-cat").addEventListener("click", async () => 
   if (!title || !title.trim()) return;
   await sb.from("categories").update({ title: title.trim() }).eq("cat_key", currentCat.cat_key);
   await loadAllData(false);
-  showToast("✅ Категория переименована");
+  showToast("Категория переименована");
 });
 
 document.getElementById("btn-delete-cat").addEventListener("click", async () => {
@@ -1126,10 +1202,9 @@ document.getElementById("btn-delete-cat").addEventListener("click", async () => 
   await sb.from("categories").delete().eq("cat_key", currentCat.cat_key);
   state.selectedCatKey = null;
   await loadAllData(false);
-  showToast("🗑 Категория удалена");
+  showToast("Категория удалена");
 });
 
-// Товары CRUD
 function fillCatSelect(selectedKey) {
   const sel = document.getElementById("edit-item-cat");
   sel.innerHTML = state.categories
@@ -1139,7 +1214,7 @@ function fillCatSelect(selectedKey) {
 
 document.getElementById("btn-new-item").addEventListener("click", () => {
   if (!state.selectedCatKey) return alert("Сначала создайте категорию!");
-  document.getElementById("modal-title").textContent = "➕ Новый товар";
+  document.getElementById("modal-title").textContent = "Новый товар";
   document.getElementById("edit-item-id").value = "";
   fillCatSelect(state.selectedCatKey);
   document.getElementById("edit-item-name").value = "";
@@ -1158,7 +1233,7 @@ window.openEditItemModal = (itemId) => {
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const pos = catItems.findIndex((i) => i.id === itemId) + 1;
 
-  document.getElementById("modal-title").textContent = "✏️ Редактирование товара";
+  document.getElementById("modal-title").textContent = "Редактирование товара";
   document.getElementById("edit-item-id").value = item.id;
   fillCatSelect(item.cat_key);
   document.getElementById("edit-item-name").value = item.name;
@@ -1204,14 +1279,14 @@ document.getElementById("item-form").addEventListener("submit", async (e) => {
   await loadAllData(false);
 
   document.getElementById("item-modal").classList.add("hidden");
-  showToast("✅ Товар сохранён");
+  showToast("Товар сохранён");
 });
 
 window.deleteItem = async (itemId) => {
   if (!confirm("Удалить этот товар?")) return;
   await sb.from("items").delete().eq("id", itemId);
   await loadAllData(false);
-  showToast("🗑 Товар удалён");
+  showToast("Товар удалён");
 };
 
 // --- 6. Визуальное дерево рефералов ---
@@ -1250,7 +1325,7 @@ document.getElementById("btn-build-tree").addEventListener("click", () => {
         (u.username || "").toLowerCase() === raw.toLowerCase()
     );
     if (!found) {
-      showToast("❌ Пользователь не найден");
+      showToast("Пользователь не найден");
       return;
     }
     document.getElementById("ref-user-select").value = found.user_id;
@@ -1314,9 +1389,9 @@ function renderReferralTree(rootUserId) {
             <div class="node-card" onclick="focusTreeUser(${child.user_id})">
               ${renderAvatarHtml(child, "sm")}
               <div class="node-id">${escapeHtml(getShortName(child, child.user_id))}</div>
-              <div class="node-meta">${child.username ? `@${escapeHtml(child.username)} • ` : ""}ID ${child.user_id}</div>
-              <div class="node-meta">Уровень ${depth + 1} • Куплено: <b>${st.count}</b> (${st.stars} ⭐️)</div>
-              <button class="btn small secondary" style="margin-top:4px;" onclick="event.stopPropagation(); openUserProfile(${child.user_id})">🪪 Профиль</button>
+              <div class="node-meta">${child.username ? `@${escapeHtml(child.username)} · ` : ""}${child.user_id}</div>
+              <div class="node-meta">L${depth + 1} · Куплено: <b>${st.count}</b> (${st.stars}★)</div>
+              <button class="btn small secondary" style="margin-top:4px;" onclick="event.stopPropagation(); openUserProfile(${child.user_id})">Профиль</button>
             </div>
             ${subTree}
           </li>`;
@@ -1335,16 +1410,16 @@ function renderReferralTree(rootUserId) {
     upstreamHtml = `
       <div style="text-align:center; margin-bottom: 14px;">
         <div class="node-card upstream-node" onclick="focusTreeUser(${rootUser.referred_by})">
-          <div class="node-meta">⬆️ Пригласил пользователь:</div>
+          <div class="node-meta">Пригласил:</div>
           <div class="node-id">${escapeHtml(getDisplayName(parent, rootUser.referred_by))}</div>
         </div>
-        <div style="color: var(--muted); font-size: 18px; margin-top: 4px;">↓</div>
+        <div style="color: var(--muted); font-size: 16px; margin-top: 4px;">↓</div>
       </div>`;
   }
 
   summaryEl.innerHTML = `
     <span class="badge ok">Всего в ветке: ${totalDescendants} чел.</span>
-    <span class="badge warn">Оплаченных паков 1-й линии: ${totalRefPaidPacks} (наград: ${Math.floor(totalRefPaidPacks / 3)})</span>
+    <span class="badge gold">Оплаченных паков 1-й линии: ${totalRefPaidPacks} (наград: ${Math.floor(totalRefPaidPacks / 3)})</span>
     <span class="badge blue">Доступно free-паков: ${rootUser.free_packs || 0}</span>
   `;
 
@@ -1355,16 +1430,16 @@ function renderReferralTree(rootUserId) {
         <li>
           <div class="node-card root-node">
             ${renderAvatarHtml(rootUser)}
-            <div class="node-id">👑 ${escapeHtml(getShortName(rootUser, rootUser.user_id))}</div>
-            <div class="node-meta">${rootUser.username ? `@${escapeHtml(rootUser.username)} • ` : ""}ID ${rootUser.user_id}</div>
-            <div class="node-meta">Личных покупок: <b>${rootStats.count}</b> (${rootStats.stars} ⭐️)</div>
-            <button class="btn small primary" style="margin-top:4px;" onclick="openUserProfile(${rootUser.user_id})">🪪 Открыть профиль</button>
+            <div class="node-id">${escapeHtml(getShortName(rootUser, rootUser.user_id))}</div>
+            <div class="node-meta">${rootUser.username ? `@${escapeHtml(rootUser.username)} · ` : ""}${rootUser.user_id}</div>
+            <div class="node-meta">Покупок: <b>${rootStats.count}</b> (${rootStats.stars}★)</div>
+            <button class="btn small primary" style="margin-top:4px;" onclick="openUserProfile(${rootUser.user_id})">Открыть профиль</button>
           </div>
           ${childrenTree}
         </li>
       </ul>
     </div>
-    ${totalDescendants === 0 ? "<p class='muted' style='text-align:center; margin-top:16px;'>Этот пользователь пока никого не пригласил.</p>" : ""}
+    ${totalDescendants === 0 ? "<p class='muted small' style='text-align:center; margin-top:16px;'>Этот пользователь пока никого не пригласил.</p>" : ""}
   `;
 }
 
@@ -1389,23 +1464,23 @@ function renderPurchases() {
       const u = userMap[Number(p.user_id)];
       let statusBadge = `<span class="badge ok">Оплачено</span>`;
       if (p.refunded === 1) statusBadge = `<span class="badge ref">Возврат</span>`;
-      else if (p.is_free === 1) statusBadge = `<span class="badge warn">Бесплатно</span>`;
+      else if (p.is_free === 1) statusBadge = `<span class="badge purple">Бесплатно</span>`;
 
       return `
         <tr>
-          <td>#${p.id}</td>
-          <td class="muted small">${dt}</td>
+          <td class="mono muted">#${p.id}</td>
+          <td class="muted small mono">${dt}</td>
           <td>
-            <div style="display:flex; align-items:center; gap:8px; cursor:pointer;" onclick="openUserProfile(${p.user_id})">
+            <div style="display:flex; align-items:center; gap:9px; cursor:pointer;" onclick="openUserProfile(${p.user_id})">
               ${renderAvatarHtml(u, "sm")}
               <div>
                 <div class="user-link">${escapeHtml(getShortName(u, p.user_id))}</div>
-                <div class="muted" style="font-size:11px;">${u?.username ? `@${escapeHtml(u.username)} • ` : ""}ID ${p.user_id}</div>
+                <div class="muted mono" style="font-size:11px;">${u?.username ? `@${escapeHtml(u.username)} · ` : ""}${p.user_id}</div>
               </div>
             </div>
           </td>
           <td>${escapeHtml(p.item_name)}</td>
-          <td><strong>${p.price} ⭐️</strong></td>
+          <td class="mono"><strong style="color:var(--gold);">${p.price} ★</strong></td>
           <td>${statusBadge}</td>
         </tr>`;
     })
@@ -1425,7 +1500,7 @@ function renderAdminsTab() {
             ${renderAvatarHtml(u)}
             <div>
               <strong>${escapeHtml(getShortName(u, a.user_id))}</strong>
-              <div class="muted small">ID ${a.user_id}</div>
+              <div class="muted small mono">ID ${a.user_id}</div>
             </div>
           </div>
           <button class="btn small danger-outline" onclick="removeAdmin(${a.user_id})">Удалить</button>
@@ -1441,13 +1516,13 @@ document.getElementById("btn-add-admin").addEventListener("click", async () => {
   await sb.from("admins").upsert({ user_id: uid, added_by: 0, created_at: Math.floor(Date.now() / 1000) });
   inp.value = "";
   await loadAllData(false);
-  showToast(`✅ Админ ${uid} добавлен`);
+  showToast(`Админ ${uid} добавлен`);
 });
 
 window.removeAdmin = async (uid) => {
   await sb.from("admins").delete().eq("user_id", uid);
   await loadAllData(false);
-  showToast(`🗑 Админ ${uid} удалён`);
+  showToast(`Админ ${uid} удалён`);
 };
 
 // --- Экспорт CSV ---
