@@ -1,93 +1,207 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="ru">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TG Shop Admin Panel</title>
+  <title>TG Shop — Админ-панель</title>
   <link rel="stylesheet" href="style.css" />
   <link rel="icon" type="image/png" href="https://i.ibb.co/h1KcN4QM/image.png">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <!-- Екран входу -->
+  <!-- Экран авторизации -->
   <div id="auth-screen" class="auth-wrapper">
     <div class="auth-card">
       <div class="logo-badge">⭐️ TG SHOP ADMIN</div>
-      <h1>Вхід у панель керування</h1>
-      <p class="muted">Авторизуйтесь через обліковий запис Supabase Auth</p>
+      <h1>Вход в панель управления</h1>
+      <p class="muted">Авторизуйтесь через учётную запись Supabase Auth</p>
       <form id="login-form">
         <label>Email</label>
         <input type="email" id="login-email" placeholder="admin@example.com" required />
         <label>Пароль</label>
         <input type="password" id="login-password" placeholder="••••••••" required />
-        <button type="submit" class="btn primary full">Увійти</button>
+        <button type="submit" class="btn primary full">Войти</button>
       </form>
       <div id="auth-error" class="error-msg"></div>
     </div>
   </div>
 
-  <!-- Основний інтерфейс -->
+  <!-- Основной интерфейс -->
   <div id="app-screen" class="app-layout hidden">
     <aside class="sidebar">
-      <div class="sidebar-header">
-        <span class="logo-badge">⭐️ ADMIN</span>
-        <span id="admin-email-label" class="muted small"></span>
+      <div>
+        <div class="sidebar-header">
+          <div class="brand-row">
+            <span class="logo-badge">⭐️ TG SHOP</span>
+            <span id="live-indicator" class="live-pill active" title="Автообновление каждые 8 сек">● LIVE</span>
+          </div>
+          <span id="admin-email-label" class="muted small"></span>
+        </div>
+
+        <nav class="nav-menu">
+          <button class="nav-btn active" data-tab="dashboard">📊 Дашборд</button>
+          <button class="nav-btn" data-tab="logs">
+            <span>📜 Логи бота</span>
+            <span id="logs-unread-badge" class="nav-badge hidden">0</span>
+          </button>
+          <button class="nav-btn" data-tab="users">
+            <span>👥 Пользователи</span>
+            <span id="users-count-badge" class="nav-count">0</span>
+          </button>
+          <button class="nav-btn" data-tab="catalog">📦 Категории и товары</button>
+          <button class="nav-btn" data-tab="ref-tree">🌳 Дерево рефералов</button>
+          <button class="nav-btn" data-tab="purchases">💸 История покупок</button>
+          <button class="nav-btn" data-tab="admins">🛡 Администраторы</button>
+        </nav>
       </div>
-      <nav class="nav-menu">
-        <button class="nav-btn active" data-tab="dashboard">📊 Статистика</button>
-        <button class="nav-btn" data-tab="catalog">📦 Категорії та товари</button>
-        <button class="nav-btn" data-tab="ref-tree">🌳 Дерево рефералів</button>
-        <button class="nav-btn" data-tab="users">👥 Користувачі та адміни</button>
-        <button class="nav-btn" data-tab="purchases">💸 Історія покупок</button>
-      </nav>
+
       <div class="sidebar-footer">
-        <button id="refresh-all-btn" class="btn secondary full">🔄 Оновити дані</button>
-        <button id="logout-btn" class="btn danger-outline full">Вийти</button>
+        <button id="toggle-live-btn" class="btn secondary full small">📡 Live-режим: ВКЛ</button>
+        <button id="refresh-all-btn" class="btn secondary full">🔄 Обновить сейчас</button>
+        <button id="logout-btn" class="btn danger-outline full">Выйти</button>
       </div>
     </aside>
 
     <main class="main-content">
-      <!-- TAB 1: Статистика -->
+      <!-- TAB 1: Дашборд -->
       <section id="tab-dashboard" class="tab-section">
         <div class="page-header">
-          <h2>📊 Статистика магазину</h2>
+          <div>
+            <h2>📊 Дашборд и аналитика</h2>
+            <p class="muted small">Сводка по выручке, конверсии и активности пользователей</p>
+          </div>
+          <div class="header-actions">
+            <button id="btn-export-users" class="btn secondary small">📥 Экспорт юзеров (CSV)</button>
+            <button id="btn-export-purchases" class="btn secondary small">📥 Экспорт покупок (CSV)</button>
+          </div>
         </div>
+
         <div class="stats-grid" id="stats-cards"></div>
+
+        <div class="analytics-grid mt-20">
+          <div class="card">
+            <div class="items-header">
+              <h3>📈 Выручка Stars за последние 7 дней</h3>
+              <span id="chart-7d-total" class="badge ok">0 ⭐️</span>
+            </div>
+            <div id="revenue-chart" class="bar-chart"></div>
+          </div>
+
+          <div class="card">
+            <h3>🎯 Воронка конверсии</h3>
+            <p class="muted small mb-14">Путь пользователей от входа до покупки</p>
+            <div id="funnel-box" class="funnel-list"></div>
+          </div>
+        </div>
+
+        <div class="analytics-grid mt-20">
+          <div class="card">
+            <h3>🔥 Топ-5 продаваемых товаров</h3>
+            <div id="top-items-list" class="mini-rank-list mt-12"></div>
+          </div>
+
+          <div class="card">
+            <h3>👑 Топ-5 рефоводов</h3>
+            <div id="top-referrers-list" class="mini-rank-list mt-12"></div>
+          </div>
+        </div>
       </section>
 
-      <!-- TAB 2: Категорії та товари -->
+      <!-- TAB 2: Общие логи бота -->
+      <section id="tab-logs" class="tab-section hidden">
+        <div class="page-header">
+          <div>
+            <h2>📜 Общие логи бота</h2>
+            <p class="muted small">Ключевые события: регистрации, заявки со скриншотами, покупки и награды</p>
+          </div>
+          <div class="header-actions">
+            <label class="toggle-check">
+              <input type="checkbox" id="logs-show-all-steps" />
+              <span>Показывать все детальные клики</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="filter-bar">
+            <div class="filter-pills" id="logs-type-pills">
+              <button class="pill active" data-type="all">Все события</button>
+              <button class="pill" data-type="register">🆕 Новые юзеры</button>
+              <button class="pill" data-type="screenshots">📸 Скриншоты</button>
+              <button class="pill" data-type="purchase">💰 Покупки Stars</button>
+              <button class="pill" data-type="free_purchase">🎁 Бесплатные</button>
+              <button class="pill" data-type="admin_action">🛡 Решения админов</button>
+            </div>
+            <input type="text" id="logs-search" class="search-sm" placeholder="Поиск по нику, имени, ID или товару..." />
+          </div>
+
+          <div id="global-logs-feed" class="logs-feed"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: Карточки пользователей -->
+      <section id="tab-users" class="tab-section hidden">
+        <div class="page-header">
+          <div>
+            <h2>👥 Пользователи бота</h2>
+            <p class="muted small">Нажмите на любую карточку, чтобы открыть полный профиль и историю действий</p>
+          </div>
+          <div class="header-actions">
+            <select id="users-sort">
+              <option value="last_active">Сортировка: По активности</option>
+              <option value="newest">Сортировка: Новые сверху</option>
+              <option value="spent">Сортировка: По тратам ⭐️</option>
+              <option value="refs">Сортировка: По рефералам</option>
+            </select>
+            <input type="text" id="users-filter" class="search-sm" placeholder="Поиск: @ник, имя, ID, код..." />
+          </div>
+        </div>
+
+        <div class="filter-pills mb-16" id="users-segment-pills">
+          <button class="pill active" data-seg="all">Все</button>
+          <button class="pill" data-seg="active24">🟢 Активные (24ч)</button>
+          <button class="pill" data-seg="sleeping">🔴 Забили (&gt;7 дн.)</button>
+          <button class="pill" data-seg="buyers">💎 Покупатели</button>
+          <button class="pill" data-seg="referrers">👥 Рефоводы</button>
+          <button class="pill" data-seg="kruzhki">⭕️ Подписка Кружки</button>
+        </div>
+
+        <div id="users-cards-grid" class="users-grid"></div>
+      </section>
+
+      <!-- TAB 4: Категории и товары -->
       <section id="tab-catalog" class="tab-section hidden">
         <div class="page-header">
-          <h2>📦 Категорії та порядок товарів</h2>
+          <h2>📦 Категории и порядок товаров</h2>
           <div class="header-actions">
-            <button id="btn-new-cat" class="btn secondary">+ Категорія</button>
-            <button id="btn-new-item" class="btn primary">+ Новий товар</button>
+            <button id="btn-new-cat" class="btn secondary">+ Категория</button>
+            <button id="btn-new-item" class="btn primary">+ Новый товар</button>
           </div>
         </div>
 
         <div class="catalog-layout">
           <div class="card categories-box">
-            <h3>Категорії</h3>
+            <h3>Категории</h3>
             <ul id="categories-list" class="cat-list"></ul>
           </div>
 
           <div class="card items-box">
             <div class="items-header">
-              <h3 id="current-cat-title">Товари</h3>
+              <h3 id="current-cat-title">Товары</h3>
               <div class="cat-controls" id="cat-controls">
-                <button id="btn-rename-cat" class="btn small secondary">✏️ Назва</button>
-                <button id="btn-delete-cat" class="btn small danger-outline">🗑 Видалити</button>
+                <button id="btn-rename-cat" class="btn small secondary">✏️ Название</button>
+                <button id="btn-delete-cat" class="btn small danger-outline">🗑 Удалить</button>
               </div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th style="width: 110px;">Позиція</th>
-                    <th>Назва / Опис</th>
-                    <th style="width: 110px;">Ціна (⭐️)</th>
-                    <th style="width: 90px;">Медіа</th>
-                    <th style="width: 140px;">Дії</th>
+                    <th style="width: 110px;">Позиция</th>
+                    <th>Название / Описание</th>
+                    <th style="width: 110px;">Цена (⭐️)</th>
+                    <th style="width: 90px;">Медиа</th>
+                    <th style="width: 150px;">Действия</th>
                   </tr>
                 </thead>
                 <tbody id="items-tbody"></tbody>
@@ -97,64 +211,27 @@
         </div>
       </section>
 
-      <!-- TAB 3: Дерево рефералів -->
+      <!-- TAB 5: Дерево рефералов -->
       <section id="tab-ref-tree" class="tab-section hidden">
         <div class="page-header">
-          <h2>🌳 Візуальне дерево рефералів</h2>
+          <h2>🌳 Визуальное дерево рефералов</h2>
         </div>
         <div class="card">
           <div class="ref-controls">
-            <input type="text" id="ref-search-input" placeholder="Введіть User ID або Ref-код (наприклад: 7310825684)..." />
+            <input type="text" id="ref-search-input" placeholder="Введите User ID, @username или Ref-код..." />
             <select id="ref-user-select"></select>
-            <button id="btn-build-tree" class="btn primary">Побудувати дерево</button>
+            <button id="btn-build-tree" class="btn primary">Построить дерево</button>
           </div>
           <div id="ref-summary" class="ref-summary"></div>
           <div id="ref-tree-container" class="tree-canvas"></div>
         </div>
       </section>
 
-      <!-- TAB 4: Користувачі та адміни -->
-      <section id="tab-users" class="tab-section hidden">
-        <div class="page-header">
-          <h2>👥 Користувачі та адміністратори</h2>
-        </div>
-
-        <div class="card mb-20">
-          <h3>🛡 Адміністратори бота</h3>
-          <div class="inline-form">
-            <input type="number" id="new-admin-id" placeholder="Telegram ID нового адміна" />
-            <button id="btn-add-admin" class="btn primary">Додати адміна</button>
-          </div>
-          <div id="admins-list" class="chips-list"></div>
-        </div>
-
-        <div class="card">
-          <div class="items-header">
-            <h3>Усі користувачі бота</h3>
-            <input type="text" id="users-filter" class="search-sm" placeholder="Пошук за ID або кодом..." />
-          </div>
-          <div class="table-wrap">
-            <table class="data-table">
-              <thead>
-                <tr>
-                  <th>User ID</th>
-                  <th>Ref-код</th>
-                  <th>Запросив (ID)</th>
-                  <th>Free паки</th>
-                  <th>Кружки до</th>
-                  <th>Дії</th>
-                </tr>
-              </thead>
-              <tbody id="users-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 5: Покупки -->
+      <!-- TAB 6: Покупки -->
       <section id="tab-purchases" class="tab-section hidden">
         <div class="page-header">
-          <h2>💸 Історія покупок</h2>
+          <h2>💸 История покупок</h2>
+          <input type="text" id="purchases-search" class="search-sm" placeholder="Поиск по юзеру или товару..." />
         </div>
         <div class="card">
           <div class="table-wrap">
@@ -163,9 +240,9 @@
                 <tr>
                   <th>#</th>
                   <th>Дата</th>
-                  <th>User ID</th>
+                  <th>Пользователь</th>
                   <th>Товар</th>
-                  <th>Сума</th>
+                  <th>Сумма</th>
                   <th>Статус</th>
                 </tr>
               </thead>
@@ -174,33 +251,75 @@
           </div>
         </div>
       </section>
+
+      <!-- TAB 7: Администраторы -->
+      <section id="tab-admins" class="tab-section hidden">
+        <div class="page-header">
+          <h2>🛡 Администраторы бота</h2>
+        </div>
+        <div class="card">
+          <p class="muted small mb-14">Добавьте Telegram ID помощника, чтобы он получил доступ к админ-меню в боте и проверке скриншотов.</p>
+          <div class="inline-form">
+            <input type="number" id="new-admin-id" placeholder="Telegram ID нового админа" />
+            <button id="btn-add-admin" class="btn primary">Добавить админа</button>
+          </div>
+          <div id="admins-list" class="admins-grid mt-20"></div>
+        </div>
+      </section>
     </main>
   </div>
 
-  <!-- Модальне вікно товару -->
+  <!-- Модальное окно ПОЛНОГО ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ -->
+  <div id="user-profile-modal" class="modal hidden">
+    <div class="modal-card profile-modal-card">
+      <div class="profile-modal-top">
+        <div class="profile-identity" id="profile-header-box"></div>
+        <button type="button" id="btn-close-profile" class="btn secondary small">✕ Закрыть</button>
+      </div>
+
+      <div id="profile-meta-bar" class="profile-meta-bar"></div>
+      <div id="profile-stats-grid" class="profile-stats-grid"></div>
+      <div id="profile-actions-bar" class="profile-actions-bar"></div>
+
+      <div class="profile-logs-section">
+        <div class="items-header">
+          <h3>📋 Подробные логи действий пользователя</h3>
+          <div class="filter-pills" id="profile-log-filter">
+            <button class="pill active" data-pfilter="all">Все шаги</button>
+            <button class="pill" data-pfilter="major">Только важные</button>
+            <button class="pill" data-pfilter="nav">Навигация</button>
+            <button class="pill" data-pfilter="purchase">Покупки</button>
+          </div>
+        </div>
+        <div id="profile-logs-list" class="profile-logs-timeline"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно редактирования товара -->
   <div id="item-modal" class="modal hidden">
     <div class="modal-card">
-      <h3 id="modal-title">Редагування товару</h3>
+      <h3 id="modal-title">Редактирование товара</h3>
       <form id="item-form">
         <input type="hidden" id="edit-item-id" />
-        <label>Категорія</label>
+        <label>Категория</label>
         <select id="edit-item-cat"></select>
 
-        <label>Назва товару</label>
+        <label>Название товара</label>
         <input type="text" id="edit-item-name" required />
 
-        <label>Ціна (⭐️)</label>
+        <label>Цена (⭐️)</label>
         <input type="number" id="edit-item-price" min="1" required />
 
-        <label>Опис</label>
+        <label>Описание</label>
         <textarea id="edit-item-desc" rows="3"></textarea>
 
-        <label>Порядковий номер у категорії (1 = перший)</label>
+        <label>Порядковый номер в категории (1 = первый)</label>
         <input type="number" id="edit-item-pos" min="1" required />
 
         <div class="modal-actions">
-          <button type="button" id="btn-close-modal" class="btn secondary">Скасувати</button>
-          <button type="submit" class="btn primary">💾 Зберегти</button>
+          <button type="button" id="btn-close-modal" class="btn secondary">Отмена</button>
+          <button type="submit" class="btn primary">💾 Сохранить</button>
         </div>
       </form>
     </div>
