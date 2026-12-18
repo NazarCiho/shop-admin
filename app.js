@@ -22,14 +22,14 @@ let state = {
   logs: [],
   tickets: [],
   selectedCatKey: null,
-  activeTab: "dashboard",
+  activeTab: "support", ticketLimit: 200, moreTickets: false,
   liveEnabled: true,
   lastSeenLogId: null,
   unreadLogs: 0,
   logTypeFilter: "all",
   logShowAllSteps: false,
   logSearch: "",
-  supportFilter: "all",
+
   userSegment: "all",
   userSort: "last_active",
   userSearch: "",
@@ -71,8 +71,8 @@ function getShortName(u, fallbackId) {
 }
 
 function renderAvatarHtml(u, sizeClass = "") {
-  if (u && u.avatar_url) {
-    return `<img src="${u.avatar_url}" class="avatar ${sizeClass}" alt="avatar" />`;
+  if (u && /^(?:https:\/\/|data:image\/(?:png|jpeg|webp);base64,)/i.test(u.avatar_url)) {
+    return `<img src="${escapeHtml(u.avatar_url)}" referrerpolicy="no-referrer" class="avatar ${sizeClass}" alt="avatar" />`;
   }
   const name = u ? (u.first_name || u.username || String(u.user_id)) : "?";
   const letter = escapeHtml(name.replace(/^@/, "").charAt(0).toUpperCase() || "U");
@@ -158,14 +158,33 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 });
 
 document.getElementById("logout-btn").addEventListener("click", async () => {
-  await sb.auth.signOut();
-  await checkSession();
+  const { error } = await sb.auth.signOut({scope:"local"});
+  if (error) return showToast("Не удалось завершить сеанс");
+  clearInterval(window._liveInterval);
+  window.location.reload();
 });
 
+sb.auth.onAuthStateChange(event => {
+  if (event === "SIGNED_OUT") {
+    clearInterval(window._liveInterval);
+    document.getElementById("app-screen").classList.add("hidden");
+    window.location.reload();
+  }
+});
+const menuToggle = document.getElementById("menu-toggle");
+function toggleMenu(show) {
+  document.querySelector(".sidebar").classList.toggle("is-open",show);
+  menuToggle.setAttribute("aria-expanded",String(show));
+}
+menuToggle.addEventListener("click",()=>toggleMenu(menuToggle.getAttribute("aria-expanded")!=="true"));
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") toggleMenu(false); });
 // --- Tabs & Live Polling ---
 document.querySelectorAll(".nav-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+    document.querySelector(".nav-btn[aria-current]")?.removeAttribute("aria-current");
+    btn.setAttribute("aria-current","page");
+    toggleMenu(false);
     btn.classList.add("active");
     const target = btn.dataset.tab;
     state.activeTab = target;
@@ -212,7 +231,7 @@ document.getElementById("toggle-live-btn").addEventListener("click", () => {
 function startLivePolling() {
   clearInterval(window._liveInterval);
   window._liveInterval = setInterval(async () => {
-    if (!state.liveEnabled) return;
+    if (!state.liveEnabled || document.hidden || loading) return;
     const activeEl = document.activeElement;
     if (activeEl && activeEl.classList.contains("ticket-reply-input")) return;
     await loadAllData(false);
@@ -220,22 +239,55 @@ function startLivePolling() {
 }
 
 document.getElementById("refresh-all-btn").addEventListener("click", async () => {
-  await loadAllData(false);
-  showToast("Данные синхронизированы с Supabase");
+  if (await loadAllData(false)) showToast("Данные обновлены");
 });
 
 // --- Load All Data ---
+let loading = null;
 async function loadAllData(isInitial = false) {
+  if (loading) await loading;
+  if (loading) return loading;
+  const alertBox = document.getElementById("sync-error");
+  const refresh = document.getElementById("care-refresh");
+  refresh.disabled=true;
+  loading = fetchSnapshot(isInitial).then(()=>{
+    alertBox.classList.add("hidden");
+    return true;
+  }).catch(()=>{
+    alertBox.textContent = "Не удалось обновить данные. Проверь подключение и права доступа.";
+    alertBox.classList.remove("hidden");
+    return false;
+  }).finally(()=>{loading=null; refresh.disabled=false;});
+  return loading;
+}
+async function loadTickets() {
+  const rows = [];
+  let count = null;
+  while (rows.length < state.ticketLimit) {
+    const result = await sb.from("support_tickets").select("*",{count:"exact"})
+      .order("status",{ascending:false}).order("id",{ascending:false})
+      .range(rows.length,Math.min(rows.length+199,state.ticketLimit-1));
+    if (result.error) return result;
+    count = result.count;
+    if (!result.data.length) break;
+    rows.push(...result.data);
+    if (count===null || rows.length>=count) break;
+  }
+  return {data:[...new Map(rows.map(r=>[r.id,r])).values()], more:rows.length<count};
+}
+async function fetchSnapshot(isInitial) {
   const [catsRes, itemsRes, usersRes, purchRes, admRes, logsRes, ticketsRes] = await Promise.all([
     sb.from("categories").select("*").order("sort_order", { ascending: true }),
     sb.from("items").select("*").order("sort_order", { ascending: true }),
     sb.from("users").select("*").order("created_at", { ascending: false }),
-    sb.from("purchases").select("*").order("id", { ascending: false }),
+    sb.from("purchases").select("id,user_id,item_id,item_name,price,is_free,created_at,refunded").order("id", { ascending: false }),
     sb.from("admins").select("*").order("created_at", { ascending: true }),
     sb.from("bot_logs").select("*").order("id", { ascending: false }).limit(500),
-    sb.from("support_tickets").select("*").order("id", { ascending: false }).limit(200),
+    loadTickets(),
   ]);
 
+  if ([catsRes,itemsRes,usersRes,purchRes,admRes,logsRes,ticketsRes].some(r=>r.error)) throw Error("Snapshot unavailable");
+  state.moreTickets = ticketsRes.more;
   const newLogs = logsRes.data || [];
   if (newLogs.length > 0) {
     const topId = newLogs[0].id;
@@ -578,118 +630,10 @@ function renderGlobalLogs() {
     .join("");
 }
 
-// --- 3. Поддержка (Тикеты) ---
-document.querySelectorAll("#support-filter-pills .pill").forEach((pill) => {
-  pill.addEventListener("click", () => {
-    document.querySelectorAll("#support-filter-pills .pill").forEach((p) => p.classList.remove("active"));
-    pill.classList.add("active");
-    state.supportFilter = pill.dataset.sfilter;
-    renderSupportTickets();
-  });
-});
+// Customer service inbox (loaded before this script).
+const inbox = createInbox();
+function renderSupportTickets() { inbox.render(); }
 
-function renderSupportTickets() {
-  const userMap = getUserMap();
-  const container = document.getElementById("support-tickets-list");
-
-  let list = [...state.tickets];
-  if (state.supportFilter !== "all") {
-    list = list.filter((t) => t.status === state.supportFilter);
-  }
-  list.sort((a, b) => {
-    if (a.status === "open" && b.status !== "open") return -1;
-    if (a.status !== "open" && b.status === "open") return 1;
-    return b.id - a.id;
-  });
-
-  if (list.length === 0) {
-    container.innerHTML = "<div class='card'><p class='muted' style='text-align:center;'>Обращений в поддержку пока нет.</p></div>";
-    return;
-  }
-
-  container.innerHTML = list
-    .map((t) => {
-      const u = userMap[Number(t.user_id)];
-      const isOpen = t.status === "open";
-      const statusBadge = isOpen
-        ? `<span class="badge ref"><span class="status-dot"></span> Ожидает ответа</span>`
-        : `<span class="badge ok"><span class="status-dot"></span> Отвечено</span>`;
-
-      return `
-        <div class="ticket-card ${isOpen ? "open" : "answered"}">
-          <div class="ticket-top">
-            <div class="ticket-user" onclick="openUserProfile(${t.user_id})">
-              ${renderAvatarHtml(u)}
-              <div>
-                <div class="user-link">${escapeHtml(getDisplayName(u, t.user_id))}</div>
-                <div class="muted small mono">Тикет #${t.id} · ${formatDateTime(t.created_at)} (${formatRelativeTime(t.created_at)})</div>
-              </div>
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              ${statusBadge}
-              <button class="btn small secondary" onclick="openDmModal(${t.user_id})">Написать лично</button>
-            </div>
-          </div>
-
-          <div class="ticket-question">${escapeHtml(t.question_text)}</div>
-
-          ${
-            t.reply_text
-              ? `<div class="ticket-reply-box">
-                  <div class="muted small mono" style="margin-bottom:4px;">Ответ поддержки · ${formatDateTime(t.replied_at)}</div>
-                  ${escapeHtml(t.reply_text)}
-                </div>`
-              : ""
-          }
-
-          ${
-            isOpen
-              ? `<div class="ticket-reply-form">
-                  <textarea id="ticket-reply-input-${t.id}" class="ticket-reply-input" rows="2" placeholder="Напишите ответ пользователю..."></textarea>
-                  <button class="btn primary" onclick="sendTicketReply(${t.id}, ${t.user_id})">Отправить ответ</button>
-                </div>`
-              : ""
-          }
-        </div>`;
-    })
-    .join("");
-}
-
-window.sendTicketReply = async (ticketId, userId) => {
-  const inputEl = document.getElementById(`ticket-reply-input-${ticketId}`);
-  const replyText = (inputEl?.value || "").trim();
-  if (!replyText) {
-    showToast("Введите текст ответа");
-    return;
-  }
-  const now = Math.floor(Date.now() / 1000);
-
-  await sb
-    .from("support_tickets")
-    .update({ status: "answered", reply_text: replyText, replied_by: 0, replied_at: now })
-    .eq("id", ticketId);
-
-  await sb.from("bot_outbox").insert({
-    user_id: userId,
-    message_text: replyText,
-    kind: "ticket_reply",
-    ticket_id: ticketId,
-    status: "pending",
-    created_at: now,
-  });
-
-  await sb.from("bot_logs").insert({
-    user_id: userId,
-    event_type: "support",
-    is_major: 1,
-    title: `Ответ на тикет #${ticketId} (ID ${userId}) через веб-панель`,
-    details: replyText.slice(0, 120),
-    created_at: now,
-  });
-
-  await loadAllData(false);
-  showToast(`Ответ на тикет #${ticketId} отправлен в Telegram`);
-};
 
 // --- 4. Карточки пользователей ---
 document.querySelectorAll("#users-segment-pills .pill").forEach((pill) => {
